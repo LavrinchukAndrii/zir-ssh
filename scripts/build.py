@@ -160,6 +160,8 @@ def webengine_helper(root: Path, stage: str) -> None:
     found = [p for p in root.rglob("QtWebEngineProcess*") if p.name in names and p.is_file()]
     for path in found:
         print(f"QtWebEngineProcess {stage}: {path.relative_to(root)}")
+    for pak in root.rglob("qtwebengine_resources.pak"):
+        print(f"qtwebengine_resources.pak {stage}: {pak.relative_to(root)}")
     if found:
         return
     for framework in root.rglob("QtWebEngineCore.framework"):

@@ -63,14 +63,31 @@ def _window_state():
 
 
 def _find_webengine_helper() -> None:
-    """In a built app, tell Qt where its page process is when it is not where Qt looks first."""
-    if not getattr(sys, "frozen", False) or os.environ.get("QTWEBENGINEPROCESS_PATH"):
+    """In a built app, tell Qt where its page process, resources and locales are.
+
+    Some builds (seen with macOS CI) put them in another folder of the framework than Qt looks in.
+    """
+    if not getattr(sys, "frozen", False):
         return
     base = Path(getattr(sys, "_MEIPASS", os.path.dirname(sys.executable))).parent
-    name = "QtWebEngineProcess.exe" if sys.platform == "win32" else "QtWebEngineProcess"
-    for path in base.rglob(name):
-        if path.is_file() and os.access(path, os.X_OK):
-            os.environ["QTWEBENGINEPROCESS_PATH"] = str(path)
+    process = "QtWebEngineProcess.exe" if sys.platform == "win32" else "QtWebEngineProcess"
+    wanted = {"QTWEBENGINEPROCESS_PATH": process, "QTWEBENGINE_RESOURCES_PATH": "qtwebengine_resources.pak",
+              "QTWEBENGINE_LOCALES_PATH": "qtwebengine_locales"}
+    wanted = {key: name for key, name in wanted.items() if not os.environ.get(key)}
+    for path in base.rglob("*"):
+        for key, name in list(wanted.items()):
+            if path.name != name or path.is_symlink():
+                continue
+            if key == "QTWEBENGINEPROCESS_PATH" and path.is_file() and os.access(path, os.X_OK):
+                os.environ[key] = str(path)
+            elif key == "QTWEBENGINE_RESOURCES_PATH" and path.is_file():
+                os.environ[key] = str(path.parent)
+            elif key == "QTWEBENGINE_LOCALES_PATH" and path.is_dir():
+                os.environ[key] = str(path)
+            else:
+                continue
+            del wanted[key]
+        if not wanted:
             return
 
 
