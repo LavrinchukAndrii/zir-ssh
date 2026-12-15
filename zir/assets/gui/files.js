@@ -559,6 +559,8 @@ async function transfer(fm, side, move, destination = null) {
     result = await rpc("fs_transfer", { sid: fm.sid, side, folder: source.path, names, destination, move });
   } catch (e) {
     toastError(e, t("Files"));
+    reload(fm, side);  // part of it may have been copied or moved already: show both folders as they are now
+    reload(fm, otherSide(side));
     return;
   }
   if (result.ok) source.marked = new Set();
@@ -581,6 +583,7 @@ async function rename(fm, side) {
     reload(fm, side, renamed);
   } catch (e) {
     toastError(e, t("Cannot rename"));
+    reload(fm, side, entry.name);
   }
 }
 
@@ -594,6 +597,7 @@ async function mkdir(fm, side) {
     reload(fm, side, first);
   } catch (e) {
     toastError(e, t("Cannot create the folder"));
+    reload(fm, side);  // a/b/c may have stopped half way: show the folders that were made
   }
 }
 

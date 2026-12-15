@@ -514,6 +514,14 @@ UK: dict[str, str] = {
         "У ~/.ssh немає приватного SSH-ключа, щоб зашифрувати картки ідентифікації",
     "The identity cards were encrypted with another SSH key (not on this computer)":
         "Картки ідентифікації зашифровані іншим SSH-ключем (його немає на цьому комп'ютері)",
+    "Cannot move {path} aside: {error}": "Не вдалося відкласти {path}: {error}",
+    "Old cards moved to {path}. You can add new ones now.":
+        "Старі картки відкладено у {path}. Тепер можна додавати нові.",
+    "Saved cards cannot be opened here. Start over: the old file is kept as a backup.":
+        "Збережені картки тут не відкрити. Почніть заново: старий файл залишиться як резервна копія.",
+    "Start over": "Почати заново",
+    "The theme applies now but was not saved": "Тему застосовано, але не збережено",
+    "Really start over?": "Точно почати заново?",
     # --- snippets -------------------------------------------------------------------
     "Snippets": "Сніпети",
     "Check server": "Перевірити сервер",

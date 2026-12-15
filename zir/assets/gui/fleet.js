@@ -62,7 +62,7 @@ function FleetTable({ state }) {
       <span class="muted small">${tn("{n} host", "{n} hosts", order.length)}</span>
       <span class="grow" />
       <${Button} small kind="ghost" icon="refresh" title="Ctrl+R" onClick=${() => rpc("refresh")}>${t("Refresh")}</${Button}>
-      <${Button} small kind="ghost" icon="pause" title=${t("Pause or resume polling of all servers")} onClick=${() => rpc("pause", {}).then((p) => toast(p ? t("all hosts paused") : t("all hosts resumed"), "info", "", 2))}>${t("Pause all")}</${Button}>
+      <${Button} small kind="ghost" icon="pause" title=${t("Pause or resume polling of all servers")} onClick=${() => rpc("pause", {}).then((p) => toast(p ? t("all hosts paused") : t("all hosts resumed"), "info", "", 2)).catch(toastError)}>${t("Pause all")}</${Button}>
       <${Button} small kind="primary" icon="plus" title=${t("Add a new server")} onClick=${() => addHostDialog()}>${t("Add server")}</${Button}>
     </div>
     <div class="card table-card">
@@ -115,9 +115,11 @@ function Welcome() {
   };
   const language = async () => {
     const next = state.init.lang === "uk" ? "en" : "uk";
-    const settings = await rpc("settings");
-    await rpc("save_settings", { language: next, theme: settings.theme, titles: {} });
-    emit("reload");
+    try {
+      const settings = await rpc("settings");
+      await rpc("save_settings", { language: next, theme: settings.theme, titles: {} });
+      emit("reload");
+    } catch (e) { setError(e.message); }
   };
   return html`<div class="view scroll"><div class="welcome">
     <div class="row"><img class="brand-mark" style="width:40px;height:40px" src="icon.png" alt="" draggable="false" />

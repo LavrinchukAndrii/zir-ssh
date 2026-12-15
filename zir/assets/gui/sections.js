@@ -77,7 +77,7 @@ function renderData(name, section, info, host) {
     return html`<div class="message card"><${Spans} s=${info.message} />
       <div class="row" style="margin-top:18px">
         ${info.denied && html`<${Button} kind="primary" icon="key" title=${t("Enter the server password once so Zir SSH adds your SSH key and logs in without it")} onClick=${() => addKeyDialog(name)}>${t("Add SSH key")}</${Button}>`}
-        ${info.disabled && html`<${Button} kind="primary" icon="power" title=${t("Connect to this server again")} onClick=${() => rpc("disable", { name })}>${t("Enable")}</${Button}>`}
+        ${info.disabled && html`<${Button} kind="primary" icon="power" title=${t("Connect to this server again")} onClick=${() => rpc("disable", { name }).catch(toastError)}>${t("Enable")}</${Button}>`}
         ${!info.disabled && html`<${Button} icon="refresh" title=${t("Connect and read the server again now")} onClick=${() => rpc("refresh")}>${t("Try again")}</${Button}>`}
       </div></div>`;
   }

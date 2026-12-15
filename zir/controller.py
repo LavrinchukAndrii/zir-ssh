@@ -154,8 +154,11 @@ class Fleet:
         state = self.store[name]
         if not state.spec.enabled:
             raise ConfigError(_("{name} is disabled in hosts.toml (enabled = false)", name=name))
-        set_disabled(state, not state.disabled)
-        save_prefs({"disabled_hosts": sorted(s.spec.name for s in self.store if s.disabled)})
+        off = not state.disabled
+        others = {s.spec.name for s in self.store if s.disabled and s.spec.name != name}
+        # saved first: when it cannot be saved, the host stays as it was instead of looking switched
+        save_prefs({"disabled_hosts": sorted(others | {name} if off else others)}, strict=True)
+        set_disabled(state, off)
         if not state.disabled:
             self.poke(name)
         return state

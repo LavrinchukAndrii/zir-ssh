@@ -72,3 +72,15 @@ def test_polling_fills_the_store(tmp_path):
         return fleet.store[name].reading
 
     assert asyncio.run(main()) is not None
+
+
+def test_prefs_that_cannot_be_saved_are_reported_when_strict(tmp_path):
+    from zir.config import ConfigError
+    from zir.prefs import save_prefs
+
+    blocked = tmp_path / "not-a-folder"
+    blocked.write_text("x")
+    path = blocked / "prefs.json"  # its folder is a file: writing must fail
+    save_prefs({"a": 1}, path)  # quiet by default (window position and the like)
+    with pytest.raises(ConfigError, match="prefs.json"):
+        save_prefs({"a": 1}, path, strict=True)

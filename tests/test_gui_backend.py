@@ -131,6 +131,37 @@ def test_cards_and_snippets(backend, tmp_path, monkeypatch):
         call(backend, "save_snippet", title="x", command="  ", scope="global")
 
 
+def test_cards_locked_by_another_key_can_start_over(backend, tmp_path, monkeypatch):
+    from zir import credentials
+
+    keys = tmp_path / "ssh"
+    keys.mkdir()
+    (keys / "id_ed25519").write_bytes(b"-----BEGIN OPENSSH PRIVATE KEY-----\nold-key\n")
+    monkeypatch.setattr(credentials, "ssh_dir", lambda: keys)
+    path = tmp_path / "credentials.enc"
+    credentials.save([credentials.Credential("old", "root", "x")], path)
+    (keys / "id_ed25519").write_bytes(b"-----BEGIN OPENSSH PRIVATE KEY-----\nnew-key\n")
+    backend.vault = credentials.Vault(path)
+
+    view = call(backend, "cards")
+    assert view["locked"] and "another SSH key" in view["error"] and view["cards"] == []
+    for _ in range(2):  # a failed save leaves no ghost card behind
+        with pytest.raises(RuntimeError, match="another SSH key"):
+            call(backend, "save_card", name="r_site", login="root", password="secret")
+    assert call(backend, "cards")["cards"] == []
+
+    assert "credentials.enc.bak" in call(backend, "reset_cards")
+    assert not call(backend, "cards")["locked"]
+    saved = call(backend, "save_card", name="r_site", login="root", password="secret")
+    call(backend, "delete_card", card_id=saved["id"])
+    assert call(backend, "cards")["cards"] == []
+
+    (keys / "id_ed25519").unlink()  # any failed save, not only a locked file, leaves the list as it was
+    with pytest.raises(RuntimeError, match="No private SSH key"):
+        call(backend, "save_card", name="r_site", login="root", password="secret")
+    assert call(backend, "cards")["cards"] == []
+
+
 def test_first_start_shows_welcome_then_demo():
     from zir.config import Settings
     from zir.gui.backend import Backend, GuiContext

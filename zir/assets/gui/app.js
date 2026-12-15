@@ -1,7 +1,7 @@
 // Zir SSH desktop window: the tab bar, the views and the keyboard.
 import { html, render, useEffect, useRef, useState } from "./vendor/preact-htm.module.js";
 import { applyTheme, connect, emit, isMac, on, rpc, setLanguage, store, t, useStore } from "./core.js";
-import { Button, Dialogs, Icon, Menu, Spans, Toasts, Tooltip, confirmDialog, dialogOpen, showMenu, toast } from "./ui.js";
+import { Button, Dialogs, Icon, Menu, Spans, Toasts, Tooltip, confirmDialog, dialogOpen, showMenu, toast, toastError } from "./ui.js";
 import { HostView, setSection } from "./sections.js";
 import { FleetView, hostMenu } from "./fleet.js";
 import { TerminalSection, activeSession, closeAllTerminals, closeScope, setTerminalFontSize, useTerminalEvents } from "./terminal.js";
@@ -119,7 +119,7 @@ async function toggleTheme() {
   try {
     const settings = await rpc("settings");
     await rpc("save_settings", { language: settings.language, theme: next, titles: Object.fromEntries(settings.hosts.map((h) => [h.name, h.title])) });
-  } catch (e) { /* the theme still applies now */ }
+  } catch (e) { toastError(e, t("The theme applies now but was not saved")); }
 }
 
 function StatusBar() {

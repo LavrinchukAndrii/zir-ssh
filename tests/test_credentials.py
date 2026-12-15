@@ -120,3 +120,21 @@ def test_manager_creates_edits_and_deletes(ssh, tmp_path):
             assert load(path) == []
 
     asyncio.run(scenario())
+
+
+def test_reset_keeps_the_unreadable_file_as_a_backup(ssh, tmp_path):
+    path = tmp_path / "credentials.enc"
+    save([Credential("keep me", "", "x")], path)
+    old = path.read_bytes()
+    (ssh / "id_ed25519").write_bytes(b"another key")
+    vault = Vault(path)
+    vault.ensure_loaded()
+    assert not vault.writable
+    backup = vault.reset()
+    assert backup.name == "credentials.enc.bak" and backup.read_bytes() == old
+    assert vault.writable and vault.cards == [] and not vault.error
+    vault.cards.append(Credential("new", "", "y"))
+    vault.save()
+    assert [c.name for c in load(path)] == ["new"]
+    second = Vault(path).reset()  # a second reset never overwrites the first backup
+    assert second != backup and backup.read_bytes() == old and not path.exists()

@@ -612,7 +612,7 @@ class Backend(QObject):
     def rpc_set_pref(self, key: str, value) -> None:
         """Small choices the page remembers (only these keys)."""
         if key == "terminal_font_size" and isinstance(value, int) and 9 <= value <= 28:
-            save_prefs({key: value})
+            save_prefs({key: value}, strict=True)
         else:
             raise RpcError(f"unknown preference {key}")
 
@@ -625,7 +625,7 @@ class Backend(QObject):
         mine = {name: value.strip() for name, value in titles.items()
                 if name in known and value.strip() and value.strip() != config_titles.get(name)}
         merged = {k: v for k, v in saved.items() if k not in known} | mine
-        save_prefs({"language": language, "titles": merged, "gui_theme": theme})
+        save_prefs({"language": language, "titles": merged, "gui_theme": theme}, strict=True)
         self.fleet.apply_titles()
         reload = language != get_language()
         if reload:
@@ -644,7 +644,23 @@ class Backend(QObject):
     def rpc_cards(self) -> dict:
         vault = self._vault()
         return {"cards": [{"id": c.id, "name": c.name, "login": c.login} for c in vault.cards],
-                "error": vault.error}
+                "error": vault.error, "locked": not vault.writable}
+
+    def _writable_vault(self) -> Vault:
+        vault = self._vault()
+        if not vault.writable:  # check before touching the list: a failed save must leave no ghost card
+            raise RpcError(vault.error)
+        return vault
+
+    @staticmethod
+    def _save_cards(vault: Vault, cards: list[Credential]) -> None:
+        """Save the new list; if saving fails, the cards on screen stay as they were."""
+        before, vault.cards = vault.cards, cards
+        try:
+            vault.save()
+        except VaultError:
+            vault.cards = before
+            raise
 
     def rpc_card(self, card_id: str) -> dict:
         for card in self._vault().cards:
@@ -653,29 +669,28 @@ class Backend(QObject):
         raise RpcError(_("The card is gone"))
 
     def rpc_save_card(self, name: str, login: str, password: str, card_id: str | None = None) -> dict:
-        vault = self._vault()
+        vault = self._writable_vault()
         name, login = name.strip(), login.strip()
         if not name:
             raise RpcError(_("Type a name for the card."))
         if not password:
             raise RpcError(_("Type the password."))
-        card = next((c for c in vault.cards if c.id == card_id), None) if card_id else None
-        if card is None:
-            card = Credential(name, login, password)
-            vault.cards.append(card)
-        else:
-            card.name, card.login, card.password = name, login, password
-        vault.save()
+        old = next((c for c in vault.cards if c.id == card_id), None) if card_id else None
+        card = Credential(name, login, password, old.id) if old else Credential(name, login, password)
+        self._save_cards(vault, [card if c is old else c for c in vault.cards] + ([] if old else [card]))
         return {"id": card.id, "text": _("Saved “{name}”.", name=name)}
 
     def rpc_delete_card(self, card_id: str) -> str:
-        vault = self._vault()
+        vault = self._writable_vault()
         card = next((c for c in vault.cards if c.id == card_id), None)
         if card is None:
             raise RpcError(_("The card is gone"))
-        vault.cards.remove(card)
-        vault.save()
+        self._save_cards(vault, [c for c in vault.cards if c is not card])
         return _("Deleted “{name}”.", name=card.name)
+
+    def rpc_reset_cards(self) -> str:
+        backup = self.vault.reset()
+        return _("Old cards moved to {path}. You can add new ones now.", path=backup)
 
     # ------------------------------------------------------------------
     # RPC: snippets

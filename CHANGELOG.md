@@ -10,6 +10,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 - Windows desktop window: console windows of `ssh.exe` no longer flash over the app on every poll.
   Background programs (ssh, ssh-keygen) now start with a hidden console.
+- Identity cards encrypted with an SSH key that is not on this computer no longer lock the dialog:
+  **Start over** keeps the old file as a backup (`credentials.enc.bak`) and new cards can be saved.
+  The error is shown once, and a card that could not be saved or was deleted no longer stays in the list.
+- Actions that fail now say so instead of looking done: settings, theme, language and enabling or disabling
+  a host report when they cannot be saved, and the file panels show what really happened after a failed
+  copy, move, rename or nested new folder.
 
 ## [0.4.0] - 2026-12-15
 

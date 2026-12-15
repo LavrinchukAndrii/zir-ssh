@@ -307,8 +307,20 @@ function Cards({ close }) {
   const [form, setForm] = useState({ name: "", login: "", password: "" });
   const [state, setState] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [locked, setLocked] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
   const [show, setShow] = useState(false);
-  const load = async () => { const data = await rpc("cards"); setCards(data.cards); setError(data.error || ""); return data.cards; };
+  const load = async () => {
+    const data = await rpc("cards");
+    setCards(data.cards); setError(data.error || ""); setLocked(!!data.locked);
+    return data.cards;
+  };
+  // The list always shows what is really stored, even after a failed save or delete.
+  const reload = async (keep) => {
+    const list = await load().catch((e) => { setError(e.message); return []; });
+    if (keep != null && !list.some((c) => c.id === keep)) { setCurrent(null); setForm({ name: "", login: "", password: "" }); }
+  };
+  const fail = (e) => { if (e.message !== error) setState({ level: "error", text: e.message }); };
   useEffect(() => { load().catch((e) => setError(e.message)); }, []);
   const pick = async (id) => {
     setConfirmDelete(false);
@@ -321,19 +333,29 @@ function Cards({ close }) {
   const save = async () => {
     try {
       const result = await rpc("save_card", { ...form, card_id: current });
-      await load();
+      await reload();
       setCurrent(result.id);
       setState({ level: "ok", text: result.text });
-    } catch (e) { setState({ level: "error", text: e.message }); }
+    } catch (e) { fail(e); await reload(current); }
   };
   const remove = async () => {
     if (!confirmDelete) { setConfirmDelete(true); return; }
     try {
       const text = await rpc("delete_card", { card_id: current });
-      await load();
       pick(null);
       setState({ level: "ok", text });
-    } catch (e) { setState({ level: "error", text: e.message }); }
+    } catch (e) { setConfirmDelete(false); fail(e); }
+    await reload(current);
+  };
+  const reset = async () => {
+    if (!confirmReset) { setConfirmReset(true); return; }
+    setConfirmReset(false);
+    try {
+      const text = await rpc("reset_cards");
+      await reload();
+      pick(null);
+      setState({ level: "ok", text });
+    } catch (e) { fail(e); }
   };
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
   return html`<${Modal} title=${t("Identity cards")} close=${close} size="wide"
@@ -341,16 +363,18 @@ function Cards({ close }) {
           <${Button} icon="plus" onClick=${() => pick(null)}>${t("New")}</${Button}>
           ${current && html`<${Button} kind="danger" icon="trash" onClick=${remove}>${confirmDelete ? t("Really delete?") : t("Delete")}</${Button}>`}</div>
         <${Button} onClick=${() => close(null)}>${t("Close")}</${Button}>
-        <${Button} kind="primary" icon="check" onClick=${save}>${t("Save")}</${Button}>`}>
+        <${Button} kind="primary" icon="check" disabled=${locked} onClick=${save}>${t("Save")}</${Button}>`}>
     <div class="muted small">${t("Encrypted with your SSH key, cannot be read on another computer. When the terminal asks for a password, pick a card: its password is typed and Enter pressed.")}</div>
     ${error && html`<div class="status-line error">${error}</div>`}
+    ${locked && html`<div class="row"><span class="muted small grow">${t("Saved cards cannot be opened here. Start over: the old file is kept as a backup.")}</span>
+      <${Button} small kind="danger" icon="trash" onClick=${reset}>${confirmReset ? t("Really start over?") : t("Start over")}</${Button}></div>`}
     <div class="split">
       <div class="list" style="min-height:220px">
         ${cards.map((c) => html`<div class=${"item " + (c.id === current ? "sel" : "")} onClick=${() => pick(c.id)}>
           <${Icon} name="key" /><span class="grow">${c.name}</span><span class="meta">${c.login || "root"}</span></div>`)}
         <div class=${"item " + (current == null ? "sel" : "")} onClick=${() => pick(null)}><i class="muted">${t("+ New card")}</i></div>
       </div>
-      <form class="form-grid" onSubmit=${(e) => { e.preventDefault(); save(); }}>
+      <form class="form-grid" onSubmit=${(e) => { e.preventDefault(); if (!locked) save(); }}>
         <label>${t("Name")}</label><input class="input" autofocus placeholder=${t("e.g. root on debian")} value=${form.name} onInput=${set("name")} />
         <label>${t("Login")}</label><input class="input mono" placeholder="root" value=${form.login} onInput=${set("login")} />
         <label>${t("Password")}</label>

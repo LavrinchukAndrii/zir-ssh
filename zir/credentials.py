@@ -4,7 +4,8 @@ Stored in config_dir()/credentials.enc, encrypted with AES-256-GCM. The key is
 derived (HKDF-SHA256) from the bytes of this computer's private SSH key file,
 so the vault opens by itself on start and cannot be read on another machine.
 The file holds a short id of the key it was made with: a different key gives
-a clear error instead of a silent "wrong password".
+a clear error instead of a silent "wrong password"; Vault.reset() then moves
+that file aside as a backup so new cards can be saved.
 
 File: MAGIC | salt (16) | key id (8) | nonce (12) | AES-GCM(JSON list of cards)
 """
@@ -13,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 import uuid
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -144,9 +146,30 @@ class Vault:
         except VaultError as exc:
             self.error = str(exc)
 
+    @property
+    def writable(self) -> bool:
+        """False while a saved file exists that could not be read: it must not be overwritten."""
+        return self.loaded or not (self.path or vault_path()).exists()
+
     def save(self) -> None:
-        if not self.loaded and (self.path or vault_path()).exists():
+        if not self.writable:
             raise VaultError(self.error)  # never overwrite cards we could not read
         save(self.cards, self.path, self.keys)
         self.error = ""
         self.loaded = True
+
+    def reset(self) -> Path:
+        """Move the unreadable file aside (kept as a backup) and start with no cards."""
+        path = self.path or vault_path()
+        backup = path.with_name(path.name + ".bak")
+        if backup.exists():
+            backup = path.with_name(f"{path.name}.bak-{time.strftime('%Y%m%d-%H%M%S')}")
+        try:
+            if path.exists():
+                os.replace(path, backup)
+        except OSError as exc:
+            raise VaultError(_("Cannot move {path} aside: {error}", path=path, error=exc.strerror)) from None
+        self.cards = []
+        self.error = ""
+        self.loaded = True
+        return backup
