@@ -154,13 +154,29 @@ def pyinstaller(python: Path, mode: str, distpath: Path, name: str) -> None:
     )
 
 
+def webengine_helper(root: Path, stage: str) -> None:
+    """Fail early, with a listing, when the page process of the window is not in the bundle."""
+    names = {"QtWebEngineProcess", "QtWebEngineProcess.exe"}
+    found = [p for p in root.rglob("QtWebEngineProcess*") if p.name in names and p.is_file()]
+    for path in found:
+        print(f"QtWebEngineProcess {stage}: {path.relative_to(root)}")
+    if found:
+        return
+    for framework in root.rglob("QtWebEngineCore.framework"):
+        for path in sorted(framework.rglob("*"))[:80]:
+            print(f"  {path.relative_to(root)}{' -> ' + os.readlink(path) if path.is_symlink() else ''}")
+    sys.exit(f"QtWebEngineProcess is missing {stage}: the window could not show its page")
+
+
 def build_macos_dmg(python: Path, name: str) -> Path:
     """zir.app packed into a .dmg with a drag-to-Applications window (packaging/dmg_settings.py)."""
     app_dist = BUILD / "app-dist"
     shutil.rmtree(app_dist, ignore_errors=True)
     pyinstaller(python, "app", app_dist, name)
     app = app_dist / "zir.app"
+    webengine_helper(app / "Contents", "after PyInstaller")
     trim_qt(app / "Contents")
+    webengine_helper(app / "Contents", "after trimming Qt")
     # One consistent ad-hoc signature for the whole bundle (arm64 refuses unsigned code).
     run("codesign", "--force", "--deep", "--sign", "-", app)
     smoke_test(app / "Contents" / "MacOS" / "zir", window=True)
@@ -179,7 +195,9 @@ def build_desktop_archive(python: Path, name: str) -> Path:
     shutil.rmtree(gui_dist, ignore_errors=True)
     pyinstaller(python, "gui", gui_dist, "zir")
     folder = gui_dist / "zir"
+    webengine_helper(folder, "after PyInstaller")
     trim_qt(folder)
+    webengine_helper(folder, "after trimming Qt")
     smoke_test(folder / ("zir.exe" if sys.platform == "win32" else "zir"), window=True)
     archive_format = "zip" if sys.platform == "win32" else "gztar"
     base = DIST / name

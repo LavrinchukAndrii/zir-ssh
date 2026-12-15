@@ -30,6 +30,12 @@ jobs:
           libxkbfile1 libasound2 libgbm1 libdrm2 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0
           libevent-2.1-7 libminizip1 libxslt1.1 libsnappy1v5 libopus0 libvpx7 libwebp7 libwebpdemux2 libwebpmux3
           liblcms2-2 libjpeg-turbo8 libre2-9 libharfbuzz0b libpci3
+      - name: libwebp6 for Qt WebEngine on arm64 (its wheel is built against Ubuntu 20.04; bundled into the app)
+        if: runner.os == 'Linux' && runner.arch == 'ARM64'
+        run: |
+          deb=libwebp6_0.6.1-2ubuntu0.20.04.3_arm64.deb
+          curl -fsSLO "http://ports.ubuntu.com/pool/main/libw/libwebp/$deb"
+          sudo dpkg -i "$deb"
       - name: Install
         run: python -m pip install ".[build,dev]" pytest-github-actions-annotate-failures
       - name: Check that Qt WebEngine finds every library it needs

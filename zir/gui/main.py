@@ -10,6 +10,7 @@ from __future__ import annotations
 import mimetypes
 import os
 import sys
+from pathlib import Path
 from importlib import resources
 
 from .. import glyphs
@@ -61,6 +62,18 @@ def _window_state():
     return value if isinstance(value, dict) else {}
 
 
+def _find_webengine_helper() -> None:
+    """In a built app, tell Qt where its page process is when it is not where Qt looks first."""
+    if not getattr(sys, "frozen", False) or os.environ.get("QTWEBENGINEPROCESS_PATH"):
+        return
+    base = Path(getattr(sys, "_MEIPASS", os.path.dirname(sys.executable))).parent
+    name = "QtWebEngineProcess.exe" if sys.platform == "win32" else "QtWebEngineProcess"
+    for path in base.rglob(name):
+        if path.is_file() and os.access(path, os.X_OK):
+            os.environ["QTWEBENGINEPROCESS_PATH"] = str(path)
+            return
+
+
 def run_gui(context, self_test: bool = False) -> int:
     """Open the window and run until it closes; the exit code."""
     glyphs.LIMITED = False  # the window has fonts with every symbol
@@ -71,6 +84,7 @@ def run_gui(context, self_test: bool = False) -> int:
         os.environ.setdefault("QTWEBENGINE_DISABLE_SANDBOX", "1")
         flags += " --disable-gpu --disable-gpu-compositing --disable-logging --log-level=3"
     os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", flags)
+    _find_webengine_helper()
 
     from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QTimer, QUrl
     from PySide6.QtGui import QAction, QGuiApplication, QIcon, QKeySequence
