@@ -6,6 +6,36 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-15
+
+### Added
+
+- **Desktop window**: Zir SSH is now also a regular desktop app with tabs, buttons, menus, tables and
+  charts, fully usable with the mouse and looking the same on macOS, Windows and Linux (Qt WebEngine,
+  light and dark theme following the system). It has everything the terminal interface has: Fleet,
+  every host section (Overview, Web, Database, PHP, Attacks, Processes, Disks, Network, Services,
+  Logs), the built-in terminal with several sessions, snippets, the two-panel Files manager with copy,
+  move, view, edit and Run as, identity cards, adding and removing servers, adding the SSH key, database
+  access, pause / disable, settings, help and the first-start screen with the demo.
+- Double-clicking zir.app (macOS), `zir.exe` from the zip (Windows) or the menu entry (Linux) opens the
+  window; typing `zir` in a terminal still opens the terminal interface. `--gui` and `--tui` choose
+  explicitly. Both share servers, settings, identity cards and snippets.
+- Window shortcuts: Ctrl+K finds a server or a command, Ctrl+N adds a server, Ctrl+W closes a tab,
+  Ctrl+Tab / Alt+1..9 switch tabs, F1 help; Files keeps F2–F9, Ins, `+` `-` `*` and drag and drop
+  between the panels (Shift+drop moves). The terminal text size changes with Ctrl/⌘ + `=` / `-` / `0`
+  or the A− / A+ buttons and is remembered.
+- Every button in the window shows a hint on hover: what it does and its key.
+- New downloads: `zir-windows-x86_64.zip` and `zir-linux-<arch>.tar.gz` with the window. The single-file
+  `zir-<os>-<arch>` builds stay for terminals and servers (text interface only).
+- Every build with the window opens it off screen before it is published and walks through every view
+  and dialog (`ZIR_SELF_TEST=1`).
+
+### Changed
+
+- `pip install "zir[gui]"` installs the window (PySide6); plain `pip install zir` keeps only the
+  terminal interface. pywebview is no longer used.
+- `zir --install-desktop` (Linux) adds a menu entry that opens the window when PySide6 is installed.
+
 ## [0.3.1] - 2026-11-18
 
 ### Fixed
@@ -73,7 +103,10 @@ First public release.
 - `--report` / `--report --json` one-shot reports; `--demo` mode without any servers.
 - Builds for macOS on Apple Silicon (`.app` in a `.dmg`), Linux (x86_64, arm64) and Windows.
 
-[Unreleased]: https://github.com/LavrinchukAndrii/zir-ssh/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/LavrinchukAndrii/zir-ssh/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/LavrinchukAndrii/zir-ssh/compare/v0.3.1...v0.4.0
+[0.3.1]: https://github.com/LavrinchukAndrii/zir-ssh/compare/v0.2.1...v0.3.1
+[0.3.0]: https://github.com/LavrinchukAndrii/zir-ssh/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/LavrinchukAndrii/zir-ssh/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/LavrinchukAndrii/zir-ssh/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/LavrinchukAndrii/zir-ssh/releases/tag/v0.1.0

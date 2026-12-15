@@ -3,6 +3,10 @@
 The build runs this on every platform, so a module missing from the single-file
 binary (PyInstaller leaves out what it was told to) fails the build instead of
 the user's first start. `--report` alone never imports the UI.
+
+When the desktop window is installed (or ZIR_SELF_TEST_WINDOW=1 demands it, as the
+builds with the window do), the window opens too, off screen, and its page walks
+through the Fleet, every section of a demo host, the terminal and every dialog.
 """
 
 from __future__ import annotations
@@ -64,7 +68,36 @@ def run() -> int:
         print("self test failed: " + "; ".join(problems))
         return 1
     print("self test ok")
-    return 0
+    return run_window()
+
+
+def run_window() -> int:
+    """The desktop window, off screen: 0 when its page went through every view without errors."""
+    import os
+
+    from .gui import available
+
+    if not available():
+        if os.environ.get("ZIR_SELF_TEST_WINDOW") == "1":
+            print("self test failed (window): PySide6 with WebEngine is missing")
+            return 1
+        return 0
+    from .collector import build_collectors, demo_specs
+    from .config import Settings
+    from .gui.backend import GuiContext
+    from .gui.main import run_gui
+    from .store import Session
+
+    from .cli import pick_language
+    from .i18n import set_language
+
+    set_language(pick_language())  # ZIR_LANG or the saved choice, as a normal start
+    specs = demo_specs(int(os.environ.get("ZIR_SELF_TEST_HOSTS", "2")))
+    settings = Settings()
+    context = GuiContext(specs, build_collectors(specs, settings.timeout, settings.connect_timeout, demo=True),
+                         settings, Session(), [spec.name for spec in specs], None, demo=True, demo_hosts=len(specs),
+                         persist_session=False)
+    return run_gui(context, self_test=True)
 
 
 if __name__ == "__main__":  # pragma: no cover

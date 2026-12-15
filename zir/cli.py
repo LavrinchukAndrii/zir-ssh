@@ -145,6 +145,17 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help=_("Linux: add Zir SSH with its icon to the applications menu"),
     )
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--gui",
+        action="store_true",
+        help=_("open the desktop window (the default when started from the app icon)"),
+    )
+    mode.add_argument(
+        "--tui",
+        action="store_true",
+        help=_("open the text interface in this terminal (the default in a terminal)"),
+    )
     parser.add_argument(
         "--report",
         action="store_true",
@@ -392,6 +403,43 @@ def run_report(specs, settings, demo: bool) -> int:
 # --------------------------------------------------------------------------
 
 
+def _gui_missing() -> str:
+    return _("the desktop window needs PySide6: pip install \"zir[gui]\" (or run zir --tui)")
+
+
+def _want_gui(args: argparse.Namespace) -> bool | None:
+    """True: open the window. None: the text interface (also when the window cannot open)."""
+    from .gui import available
+
+    if args.report or args.tui or os.environ.get("ZIR_TERMINAL"):
+        return None
+    if args.gui:
+        return True if available() else None
+    # No terminal around us (the app icon, a menu entry, a file manager): the window.
+    if not sys.stdin.isatty() and not sys.stdout.isatty() and available():
+        return True
+    return None
+
+
+def _open_hosts(args: argparse.Namespace, specs: list[HostSpec], session) -> list[str]:
+    names = [spec.name for spec in specs]
+    if args.hosts and not args.demo:
+        return names  # explicit hosts on the command line win
+    return [name for name in session.open if name in names] or names
+
+
+def _run_gui(args, specs, settings, demo: bool, config_path) -> int:
+    from .gui.backend import GuiContext
+    from .gui.main import run_gui
+    from .store import Session
+
+    session = Session() if args.reset_layout or demo else Session.load()
+    collectors = build_collectors(specs, settings.timeout, settings.connect_timeout, demo)
+    context = GuiContext(specs, collectors, settings, session, _open_hosts(args, specs, session), config_path,
+                         demo=demo, demo_hosts=args.demo_hosts, persist_session=not demo)
+    return run_gui(context)
+
+
 def main(argv: list[str] | None = None) -> int:
     from .keysetup import answer_askpass
 
@@ -419,11 +467,17 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     interactive = not raw_args and sys.stdin.isatty()
+    gui = _want_gui(args)
     try:
         specs, settings, demo, config_path = _resolve(args)
     except ConfigError as exc:
         return _fail(str(exc), interactive)
     set_language(pick_language(args.lang, settings.language))
+
+    if gui is not None and not args.report:
+        return _run_gui(args, specs, settings, demo, config_path)
+    if gui is None and args.gui:
+        return _fail(_gui_missing(), interactive)
 
     if not specs:
         if args.report or not sys.stdout.isatty():
@@ -452,11 +506,7 @@ def main(argv: list[str] | None = None) -> int:
     from .widgets.settings import RESTART
 
     session = Session() if args.reset_layout else Session.load()
-    names = [spec.name for spec in specs]
-    if args.hosts and not args.demo:
-        open_hosts = names  # explicit hosts on the command line win
-    else:
-        open_hosts = [name for name in session.open if name in names] or names
+    open_hosts = _open_hosts(args, specs, session)
 
     collectors = build_collectors(
         specs, settings.timeout, settings.connect_timeout, demo

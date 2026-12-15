@@ -16,8 +16,10 @@ if __name__ == "__main__":
     from zir.cli import main
     from zir.desktop import (
         close_terminal_window,
-        open_own_window,
+        gui_available,
+        hide_console,
         opened_from_app_bundle,
+        owns_console,
         reopen_in_terminal,
         reopen_in_windows_terminal,
         resize_terminal,
@@ -27,12 +29,17 @@ if __name__ == "__main__":
 
     if os.environ.get("ZIR_SELF_TEST") == "1":  # the build's UI check: no windows, no Terminal
         raise SystemExit(main())
-    if started_from_app_bundle() and len(sys.argv) == 1:
-        code = open_own_window()
-        raise SystemExit(reopen_in_terminal() if code is None else code)
-    if started_in_legacy_console() and len(sys.argv) == 1 and reopen_in_windows_terminal():
+    double_click = len(sys.argv) == 1
+    # The app icon (zir.app, zir.exe from Explorer): the desktop window.
+    if double_click and gui_available() and (started_from_app_bundle() or owns_console()):
+        hide_console()
+        raise SystemExit(main(["--gui"]))
+    # The single-file builds have no window: the text interface in a terminal.
+    if started_from_app_bundle() and double_click:
+        raise SystemExit(reopen_in_terminal())
+    if started_in_legacy_console() and double_click and reopen_in_windows_terminal():
         raise SystemExit(0)
-    if opened_from_app_bundle() and len(sys.argv) == 1:
+    if opened_from_app_bundle() and double_click:
         resize_terminal()
         try:
             raise SystemExit(main())

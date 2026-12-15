@@ -5,12 +5,12 @@
 <h1 align="center">Zir SSH</h1>
 
 <p align="center">
-  <b>Панель стану одного чи багатьох Linux-серверів просто в терміналі, лише для читання. Без агентів: потрібен тільки SSH.</b>
+  <b>Панель стану одного чи багатьох Linux-серверів у вікні програми або просто в терміналі, лише для читання. Без агентів: потрібен тільки SSH.</b>
 </p>
 
 <p align="center">
   <a href="https://github.com/LavrinchukAndrii/zir-ssh/actions/workflows/tests.yml"><img src="https://github.com/LavrinchukAndrii/zir-ssh/actions/workflows/tests.yml/badge.svg" alt="Тести"></a>
-  <img src="https://img.shields.io/badge/version-0.3.1-blue" alt="Версія 0.3.1">
+  <img src="https://img.shields.io/badge/version-0.4.0-blue" alt="Версія 0.4.0">
   <img src="https://img.shields.io/badge/python-3.11%2B-blue" alt="Python 3.11+">
   <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey" alt="Платформи">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-orange" alt="Ліцензія PolyForm Noncommercial"></a>
@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/overview-uk.svg" alt="Zir SSH: огляд сервера зі шкалами, сервісами та графіками" width="100%">
+  <img src="docs/screenshots/window-overview-uk.png" alt="Вікно Zir SSH: огляд сервера зі шкалами, сервісами та графіками" width="100%">
 </p>
 
 Zir SSH під'єднується до серверів звичайним SSH (ті самі ключі й `~/.ssh/config`, якими ви вже
@@ -29,6 +29,10 @@ Zir SSH під'єднується до серверів звичайним SSH (
 навантаження, пам'ять, диски, веб-трафік, бази даних, пули PHP-FPM, підозрілий трафік, процеси,
 сервіси та журнали. Кожен сервер має власну вкладку, **Усі** показує їх разом, а вбудований
 термінал миттєво відкриває shell на будь-якому з них. На сервери нічого встановлювати не треба.
+
+Zir SSH має два обличчя, які вміють те саме: **вікно програми** (подвійний клік по іконці; вкладки,
+кнопки, таблиці й графіки, світла й темна тема, однаковий вигляд на macOS, Windows і Linux) і
+**текстовий інтерфейс** (команда `zir` у терміналі; працює через SSH і на серверах без екрана).
 
 ## Зміст
 
@@ -47,6 +51,10 @@ Zir SSH під'єднується до серверів звичайним SSH (
 
 ## Можливості
 
+- **Вікно або термінал.** Подвійний клік по zir.app / `zir.exe` / пункту меню Linux відкриває вікно;
+  `zir` у терміналі відкриває текстовий інтерфейс; `--gui` і `--tui` вибирають явно. Обидва режими
+  мають спільні сервери, налаштування, картки доступу й сніпети. У вікні кожна кнопка пояснює, що
+  вона робить, у підказці при наведенні мишки.
 - **Усі сервери.** Одна таблиця з кожним сервером: стан, ЦП, пам'ять, навантаження, диск, мережа,
   збійні сервіси, запити й запити до БД за секунду, час роботи, затримка. На вкладках є значки:
   `●` норма · `▲` увага · `■` критично · `×` недоступний · `·` очікування · `~` застарілі дані ·
@@ -88,11 +96,22 @@ Zir SSH під'єднується до серверів звичайним SSH (
   `Enter passphrase…`), з'являється список; вибір картки друкує її пароль. Зберігаються
   зашифрованими на вашому комп'ютері, див. [Безпека та приватність](#безпека-та-приватність).
 - **Для скриптів.** `zir --report --json web-1` друкує разовий звіт для cron або CI.
-- **Усі системи.** Збірки одним файлом для macOS (`.app` у `.dmg`), Linux і Windows.
+- **Усі системи.** Програма з вікном для macOS (`.app` у `.dmg`), Windows (`.zip`) і Linux (`.tar.gz`),
+  а також збірки текстової версії одним файлом для всіх трьох.
 
 ## Знімки екрана
 
 Усі знімки зроблено з вбудованого демо (`zir --demo`), тож те саме можна побачити без жодного сервера.
+
+**Вікно програми**
+
+| Усі сервери | Веб |
+|---|---|
+| <img src="docs/screenshots/window-fleet-uk.png" alt="Вікно: усі сервери в одній таблиці"> | <img src="docs/screenshots/window-web-uk.png" alt="Вікно: запити за секунду, коди відповідей, IP та адреси"> |
+| **Огляд** | **БД** |
+| <img src="docs/screenshots/window-overview-uk.png" alt="Вікно: огляд зі шкалами та сервісами"> | <img src="docs/screenshots/window-db-uk.png" alt="Вікно: запити до БД і з'єднання"> |
+
+**Текстовий інтерфейс**
 
 | Усі сервери | Веб |
 |---|---|
@@ -108,20 +127,25 @@ Zir SSH під'єднується до серверів звичайним SSH (
 
 Завантажте файл для своєї системи з [Releases](https://github.com/LavrinchukAndrii/zir-ssh/releases):
 
-| Система | Файл |
-|---|---|
-| macOS на Apple Silicon (M1 і новіші) | `zir-macos-arm64.dmg` |
-| Windows 10/11 | `zir-windows-x86_64.exe` |
-| Linux x86_64 / ARM64 (glibc 2.35+) | `zir-linux-x86_64` / `zir-linux-arm64` |
+| Система | Програма з вікном (і текстовим інтерфейсом) | Лише текстовий інтерфейс, один файл |
+|---|---|---|
+| macOS на Apple Silicon (M1 і новіші) | `zir-macos-arm64.dmg` | `zir-macos-arm64` |
+| Windows 10/11 | `zir-windows-x86_64.zip` | `zir-windows-x86_64.exe` |
+| Linux x86_64 / ARM64 (glibc 2.35+) | `zir-linux-x86_64.tar.gz` / `zir-linux-arm64.tar.gz` | `zir-linux-x86_64` / `zir-linux-arm64` |
+
+Програма з вікном більша (близько 150 МБ для завантаження: вона везе з собою власний рушій сторінок на основі
+Chromium, тому всюди виглядає однаково); окремі файли займають близько 15 МБ і зручні на серверах і через SSH.
 
 - **macOS:** відкрийте `.dmg` і перетягніть `zir.app` у «Програми». Програма поки не підписана
   сертифікатом Apple, тому вперше відкрийте її правим кліком → «Відкрити»
   (або `xattr -dr com.apple.quarantine /Applications/zir.app`).
   Mac з процесором Intel не підтримуються: Apple припинила їх випуск, а macOS 26 — остання версія для них.
-- **Windows:** потрібен вбудований OpenSSH Client (Параметри → Додаткові компоненти). Працює і в звичайній
-  консолі, але найкраще виглядає у Windows Terminal. Вбудований термінал використовує ConPTY (Windows 10 1809
+- **Windows:** розпакуйте архів будь-куди й двічі клацніть `zir\zir.exe`, щоб відкрити вікно (запуск
+  `zir.exe` з термінала відкриває текстовий інтерфейс). Потрібен вбудований OpenSSH Client
+  (Параметри → Додаткові компоненти). Окремий `.exe` працює і в звичайній консолі, але найкраще виглядає у Windows Terminal. Вбудований термінал використовує ConPTY (Windows 10 1809
   або новіша); вкладка «Локальний» відкриває PowerShell.
-- **Linux:** `chmod +x zir-linux-x86_64`; `zir --install-desktop` додає програму з іконкою в меню застосунків.
+- **Linux:** `tar xzf zir-linux-x86_64.tar.gz` і `zir/zir --install-desktop`: у меню застосунків з'явиться
+  Zir SSH з іконкою, що відкриває вікно. Окремий файл: `chmod +x zir-linux-x86_64`.
 
 Контрольні суми лежать у `SHA256SUMS` поруч із файлами. Докладніше: [docs/BUILD.md](docs/BUILD.md).
 
@@ -132,14 +156,15 @@ Zir SSH під'єднується до серверів звичайним SSH (
 ```sh
 git clone https://github.com/LavrinchukAndrii/zir-ssh.git
 cd zir-ssh
-python3 -m venv .venv && .venv/bin/pip install -e .
-.venv/bin/zir --demo
+python3 -m venv .venv && .venv/bin/pip install -e '.[gui]'   # без [gui]: лише текстовий інтерфейс
+.venv/bin/zir --gui --demo
 ```
 
 ## Швидкий старт
 
 ```sh
 zir --demo                  # демо-сервери, SSH не потрібен
+zir --gui --demo            # те саме у вікні програми
 zir web-1 db-1              # аліаси з ~/.ssh/config або user@host[:port]
 zir                         # усі сервери з файлу налаштувань
 zir --report --json web-1   # разовий звіт для cron/CI
@@ -209,9 +234,17 @@ Enter або → — відкрити каталог, Ctrl+G — перейти 
 Ctrl); лише Ctrl+] відкриває меню Zir SSH, а повторне натискання надсилає саму Ctrl+] у термінал. Виділення мишкою будь-якого тексту копіює його в буфер обміну
 (також через SSH за допомогою OSC 52); у таблицях Ctrl+C або `y` копіює вибраний рядок.
 
+У **вікні програми** (на Mac замість Ctrl — ⌘): `Ctrl+K` — знайти сервер чи команду, `Ctrl+N` —
+додати сервер, `Ctrl+W` — закрити вкладку, `Ctrl+R` — опитати всі сервери, `Ctrl+Tab` / `Alt+1..9` —
+перемкнути вкладку, `F1` — довідка з усіма клавішами. У «Файлах» працюють F2–F9, Ins, `+` `-` `*` і
+перетягування між панелями (з Shift — переміщення); у терміналі — `Ctrl+]`. Розмір тексту в терміналі
+змінюють `Ctrl` + `=` / `-` / `0` або кнопки A− / A+ над ним, і він запам'ятовується. Наведіть мишку
+на будь-яку кнопку, щоб побачити, що вона робить і яка в неї клавіша.
+
 ## Мова
 
-Інтерфейс типово український. Перемкнути на англійську можна через **F2 → Налаштування** (також на
+Інтерфейс типово український. Перемкнути на англійську можна через **F2 → Налаштування** (у вікні — кнопка «Налаштування»
+вгорі праворуч; також на
 екрані першого запуску); вибір зберігається в `~/.config/zir/prefs.json`. Разово: `zir --lang en`
 або `ZIR_LANG=en`. Пріоритет: `--lang` > `ZIR_LANG` > вибір у F2 > `language` у hosts.toml > українська.
 Ключі й стани у `--report --json` завжди англійською.
@@ -238,7 +271,7 @@ Ctrl); лише Ctrl+] відкриває меню Zir SSH, а повторне 
 ## Збірка з коду
 
 ```sh
-make build        # цей комп'ютер -> dist/ (на macOS також .app і .dmg)
+make build        # цей комп'ютер -> dist/: окремий файл і програма з вікном (.dmg / .zip / .tar.gz)
 make build-all    # усі системи через GitHub Actions -> dist/
 ```
 
@@ -247,16 +280,19 @@ PyInstaller, іконки, вікно `.dmg`, релізи й тестовий �
 ## Розробка
 
 ```sh
-python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
+python3 -m venv .venv && .venv/bin/pip install -e '.[dev,gui]'
 .venv/bin/zir --demo --demo-hosts 20
+.venv/bin/zir --gui --demo
 make test
 python scripts/screenshots.py   # перегенерувати docs/screenshots з демо
 ```
 
 Побудовано на [Textual](https://github.com/Textualize/textual) і [Rich](https://github.com/Textualize/rich);
-емуляція термінала — [pyte](https://github.com/selectel/pyte), вікно програми на macOS —
-[pywebview](https://pywebview.flowrl.com) з [xterm.js](https://xtermjs.org)
-(MIT, див. [zir/assets/term/LICENSE-xterm.txt](zir/assets/term/LICENSE-xterm.txt)).
+емуляція термінала — [pyte](https://github.com/selectel/pyte). Вікно програми побудовано на
+[Qt for Python (PySide6)](https://doc.qt.io/qtforpython/) з Qt WebEngine (LGPL), а всередині —
+[Preact](https://preactjs.com) + [htm](https://github.com/developit/htm), [uPlot](https://github.com/leeoniya/uPlot),
+[xterm.js](https://xtermjs.org) і шрифти [Inter](https://rsms.me/inter/) та [JetBrains Mono](https://www.jetbrains.com/lp/mono/)
+(MIT / OFL, ліцензії в [zir/assets/gui/vendor](zir/assets/gui/vendor) і [zir/assets/term](zir/assets/term)).
 
 ## Участь у проєкті
 

@@ -5,12 +5,12 @@
 <h1 align="center">Zir SSH</h1>
 
 <p align="center">
-  <b>A read-only dashboard for one or many Linux servers, right in your terminal. Agentless: SSH is all it needs.</b>
+  <b>A read-only dashboard for one or many Linux servers, as a desktop app or right in your terminal. Agentless: SSH is all it needs.</b>
 </p>
 
 <p align="center">
   <a href="https://github.com/LavrinchukAndrii/zir-ssh/actions/workflows/tests.yml"><img src="https://github.com/LavrinchukAndrii/zir-ssh/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
-  <img src="https://img.shields.io/badge/version-0.3.1-blue" alt="Version 0.3.1">
+  <img src="https://img.shields.io/badge/version-0.4.0-blue" alt="Version 0.4.0">
   <img src="https://img.shields.io/badge/python-3.11%2B-blue" alt="Python 3.11+">
   <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey" alt="Platforms">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-orange" alt="PolyForm Noncommercial License"></a>
@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/overview.svg" alt="Zir SSH: overview of a server with gauges, services and charts" width="100%">
+  <img src="docs/screenshots/window-overview.png" alt="Zir SSH desktop window: overview of a server with gauges, services and charts" width="100%">
 </p>
 
 Zir SSH connects to your servers over plain SSH (the same keys and `~/.ssh/config` you already use),
@@ -29,6 +29,10 @@ runs a few read-only commands and shows what is going on: load, memory, disks, w
 databases, PHP-FPM pools, suspicious traffic, processes, services and logs. Every server gets its
 own tab, **Fleet** shows all of them at once, and a built-in terminal opens a shell on any of them
 instantly. Nothing has to be installed on the servers.
+
+Zir SSH comes in two faces that do the same things: a **desktop window** (double-click the app;
+tabs, buttons, tables and charts, light and dark theme, the same look on macOS, Windows and Linux)
+and a **terminal interface** (type `zir` in a terminal; works over SSH and on servers without a screen).
 
 ## Contents
 
@@ -47,6 +51,10 @@ instantly. Nothing has to be installed on the servers.
 
 ## Features
 
+- **Desktop window or terminal.** Double-clicking zir.app / `zir.exe` / the Linux menu entry opens the
+  window; `zir` in a terminal opens the terminal interface; `--gui` and `--tui` choose explicitly.
+  Both share servers, settings, identity cards and snippets. In the window every button explains
+  itself in a hint when you hover over it.
 - **Fleet view.** One table with every server: state, CPU, memory, load, disk, network, failed
   services, requests and queries per second, uptime, latency. Tabs carry badges:
   `●` ok · `▲` warn · `■` crit · `×` unreachable · `·` pending · `~` stale · `‖` paused · `⊘` disabled,
@@ -86,12 +94,23 @@ instantly. Nothing has to be installed on the servers.
   (`sudo`, `su -`, `Enter passphrase…`) a list pops up; picking a card types its password.
   Stored encrypted on your computer, see [Security and privacy](#security-and-privacy).
 - **Scriptable.** `zir --report --json web-1` prints a one-shot report for cron or CI.
-- **Cross-platform.** Single-file builds for macOS (with a `.app` in a `.dmg`), Linux and Windows.
+- **Cross-platform.** The desktop app for macOS (`.app` in a `.dmg`), Windows (`.zip`) and Linux (`.tar.gz`),
+  plus single-file terminal builds for all three.
 
 ## Screenshots
 
 All screenshots are taken from the built-in demo (`zir --demo`), so you can see the same thing
 without any servers.
+
+**Desktop window**
+
+| Fleet | Web |
+|---|---|
+| <img src="docs/screenshots/window-fleet.png" alt="Desktop window: all servers in one table"> | <img src="docs/screenshots/window-web.png" alt="Desktop window: requests per second, response codes, top IPs and URLs"> |
+| **Overview** | **Database** |
+| <img src="docs/screenshots/window-overview.png" alt="Desktop window: overview with gauges and services"> | <img src="docs/screenshots/window-db.png" alt="Desktop window: database queries and connections"> |
+
+**Terminal interface**
 
 | Fleet | Web |
 |---|---|
@@ -107,20 +126,26 @@ without any servers.
 
 Grab the file for your system from [Releases](https://github.com/LavrinchukAndrii/zir-ssh/releases):
 
-| System | File |
-|---|---|
-| macOS on Apple Silicon (M1 and newer) | `zir-macos-arm64.dmg` |
-| Windows 10/11 | `zir-windows-x86_64.exe` |
-| Linux x86_64 / ARM64 (glibc 2.35+) | `zir-linux-x86_64` / `zir-linux-arm64` |
+| System | Desktop app (window + terminal interface) | Terminal interface only, one file |
+|---|---|---|
+| macOS on Apple Silicon (M1 and newer) | `zir-macos-arm64.dmg` | `zir-macos-arm64` |
+| Windows 10/11 | `zir-windows-x86_64.zip` | `zir-windows-x86_64.exe` |
+| Linux x86_64 / ARM64 (glibc 2.35+) | `zir-linux-x86_64.tar.gz` / `zir-linux-arm64.tar.gz` | `zir-linux-x86_64` / `zir-linux-arm64` |
+
+The desktop app is larger (about 150 MB to download: it brings its own Chromium-based web engine, so it looks
+the same everywhere); the single files are about 15 MB and are handy on servers and over SSH.
 
 - **macOS:** open the `.dmg` and drag `zir.app` to Applications. The app is not signed with an
   Apple certificate yet, so the first time right-click it → Open
   (or `xattr -dr com.apple.quarantine /Applications/zir.app`).
   Intel Macs are not supported: Apple has ended the Intel line, and macOS 26 is the last version for it.
-- **Windows:** needs the built-in OpenSSH Client (Settings → Optional features). Works in the classic console
+- **Windows:** unzip anywhere and double-click `zir\zir.exe` for the window (run `zir.exe` from a terminal
+  for the terminal interface). Needs the built-in OpenSSH Client (Settings → Optional features).
+  The single `.exe` works in the classic console
   too, Windows Terminal looks best. The built-in terminal uses ConPTY (Windows 10 1809 or newer); the
   Local tab opens PowerShell.
-- **Linux:** `chmod +x zir-linux-x86_64`; `zir --install-desktop` adds it with its icon to the app menu.
+- **Linux:** `tar xzf zir-linux-x86_64.tar.gz` and run `zir/zir --install-desktop`: the app menu gets
+  Zir SSH with its icon, opening the window. The single file: `chmod +x zir-linux-x86_64`.
 
 Checksums are in `SHA256SUMS` next to the files. More details: [docs/BUILD.md](docs/BUILD.md) (in Ukrainian).
 
@@ -131,14 +156,15 @@ Requires Python 3.11+ and an `ssh` client.
 ```sh
 git clone https://github.com/LavrinchukAndrii/zir-ssh.git
 cd zir-ssh
-python3 -m venv .venv && .venv/bin/pip install -e .
-.venv/bin/zir --demo
+python3 -m venv .venv && .venv/bin/pip install -e '.[gui]'   # without [gui]: terminal interface only
+.venv/bin/zir --gui --demo
 ```
 
 ## Quick start
 
 ```sh
 zir --demo                  # fake fleet, no SSH needed
+zir --gui --demo            # the same in the desktop window
 zir web-1 db-1              # SSH aliases from ~/.ssh/config or user@host[:port]
 zir                         # all hosts from the config file
 zir --report --json web-1   # one-shot report for cron/CI
@@ -208,10 +234,17 @@ While the terminal has focus, every key goes to the shell, mc or vim (F-keys, Al
 combinations included); only Ctrl+] opens the Zir SSH menu, pressing it twice sends Ctrl+] itself. Dragging the mouse over any text copies it to the
 clipboard (also over SSH via OSC 52); in tables Ctrl+C or `y` copies the selected row.
 
+In the **desktop window** (⌘ instead of Ctrl on a Mac): `Ctrl+K` finds a server or a command,
+`Ctrl+N` adds a server, `Ctrl+W` closes a tab, `Ctrl+R` polls all servers, `Ctrl+Tab` / `Alt+1..9`
+switch tabs, `F1` opens the help with every shortcut. Files keeps F2–F9, Ins, `+` `-` `*` and drag and
+drop between the panels (Shift+drop moves); the terminal keeps `Ctrl+]`. The terminal text size
+changes with `Ctrl` + `=` / `-` / `0` or the A− / A+ buttons above it and is remembered. Hover over
+any button to see what it does and its key.
+
 ## Language
 
-The interface is Ukrainian by default. Switch to English with **F2 → Settings** (also on the
-first-run screen); the choice is saved to `~/.config/zir/prefs.json`. One-off: `zir --lang en` or
+The interface is Ukrainian by default. Switch to English with **F2 → Settings** (in the window: the
+Settings button at the top right; also on the first-run screen); the choice is saved to `~/.config/zir/prefs.json`. One-off: `zir --lang en` or
 `ZIR_LANG=en`. Priority: `--lang` > `ZIR_LANG` > F2 choice > `language` in hosts.toml > Ukrainian.
 `--report --json` keys and states are always English.
 
@@ -236,7 +269,7 @@ Found a vulnerability? Please report it privately, see [SECURITY.md](SECURITY.md
 ## Building from source
 
 ```sh
-make build        # this computer -> dist/ (on macOS also the .app and .dmg)
+make build        # this computer -> dist/: the single file and the desktop app (.dmg / .zip / .tar.gz)
 make build-all    # every system via GitHub Actions -> dist/
 ```
 
@@ -245,16 +278,19 @@ PyInstaller, icons, the `.dmg` window, releases and a Docker test server: [docs/
 ## Development
 
 ```sh
-python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
+python3 -m venv .venv && .venv/bin/pip install -e '.[dev,gui]'
 .venv/bin/zir --demo --demo-hosts 20
+.venv/bin/zir --gui --demo
 make test
 python scripts/screenshots.py   # regenerate docs/screenshots from the demo
 ```
 
 Built with [Textual](https://github.com/Textualize/textual) and [Rich](https://github.com/Textualize/rich);
-the terminal emulation uses [pyte](https://github.com/selectel/pyte), and the macOS app window
-uses [pywebview](https://pywebview.flowrl.com) with [xterm.js](https://xtermjs.org)
-(MIT, see [zir/assets/term/LICENSE-xterm.txt](zir/assets/term/LICENSE-xterm.txt)).
+the terminal emulation uses [pyte](https://github.com/selectel/pyte). The desktop window uses
+[Qt for Python (PySide6)](https://doc.qt.io/qtforpython/) with Qt WebEngine (LGPL), and inside it
+[Preact](https://preactjs.com) + [htm](https://github.com/developit/htm), [uPlot](https://github.com/leeoniya/uPlot),
+[xterm.js](https://xtermjs.org) and the [Inter](https://rsms.me/inter/) and [JetBrains Mono](https://www.jetbrains.com/lp/mono/)
+fonts (MIT / OFL, licenses in [zir/assets/gui/vendor](zir/assets/gui/vendor) and [zir/assets/term](zir/assets/term)).
 
 ## Contributing
 

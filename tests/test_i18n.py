@@ -1,5 +1,6 @@
 import ast
 import asyncio
+import json
 import re
 from pathlib import Path
 
@@ -13,6 +14,8 @@ from zir.prefs import load_prefs, save_prefs
 
 SOURCE = Path(__file__).resolve().parent.parent / "zir"
 PLACEHOLDER = re.compile(r"\{(\w+)\}")
+JS_SINGLE = re.compile(r'(?<![\w.])t\(\s*"((?:[^"\\]|\\.)*)"')
+JS_PLURAL = re.compile(r'(?<![\w.])tn\(\s*"((?:[^"\\]|\\.)*)"')
 
 
 def _source_strings() -> tuple[set[str], set[str]]:
@@ -32,12 +35,18 @@ def _source_strings() -> tuple[set[str], set[str]]:
                 plurals.add(first.value)
             elif node.func.id == "Binding" and len(node.args) >= 3 and isinstance(node.args[2], ast.Constant):
                 singles.add(node.args[2].value)
+    # The desktop window's JavaScript: t("…") and tn("…", "…", n), always with double-quoted literals.
+    for path in (SOURCE / "assets" / "gui").glob("*.js"):
+        text = path.read_text(encoding="utf-8")
+        singles |= {json.loads(f'"{raw}"') for raw in JS_SINGLE.findall(text)}
+        plurals |= {json.loads(f'"{raw}"') for raw in JS_PLURAL.findall(text)}
     return singles, plurals
 
 
 def _dynamic_strings() -> set[str]:
     """Strings translated through a variable: columns, states, help lines."""
     from zir.app import KEYS
+    from zir.gui import KEYS as GUI_KEYS
     from zir.widgets.file_dialogs import OVERWRITE_ANSWERS
     from zir.widgets.files_section import KEY_BAR
     from zir.widgets.fleet_view import COLUMNS
@@ -54,7 +63,7 @@ def _dynamic_strings() -> set[str]:
     levels = ["ok", "warn", "crit", "error", "pending"]
     return (
         {label for _key, label in COLUMNS if label}
-        | {what for _key, what in KEYS} | {"Mouse drag", "Double / triple click"}
+        | {what for _key, what in KEYS} | {what for _key, what in GUI_KEYS} | {"Mouse drag", "Double / triple click"}
         | {text for pair in HINTS for text in pair} - {"Ctrl+]"}
         | {label for *_rest, label in ITEMS}
         | set(host_columns) | set(report_columns) | set(levels)

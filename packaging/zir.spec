@@ -1,6 +1,8 @@
 # PyInstaller spec for zir. Build with `python scripts/build.py`, which sets:
 #   ZIR_BIN_NAME  output name, e.g. zir-linux-x86_64
-#   ZIR_MODE      "onefile" (single executable) or "app" (macOS zir.app bundle)
+#   ZIR_MODE      "onefile": one executable, the text interface only (no Qt, ~15 MB)
+#                 "app":     macOS zir.app with the desktop window
+#                 "gui":     Windows / Linux folder with the desktop window (zipped by build.py)
 
 import os
 import sys
@@ -48,16 +50,25 @@ keep_lexers = {"_mapping", "python", "css", "special", "data"}
 excludes += [m for m in collect_submodules("pygments.lexers") if m.rsplit(".", 1)[-1] not in keep_lexers]
 excludes += [m for m in collect_submodules("rich._unicode_data")
              if m.rsplit(".", 1)[-1].startswith("unicode") and m != latest_unicode]
-if mode == "app":
-    # zir.app draws its own window (pywebview + xterm.js) instead of opening Terminal.
+# Qt parts the desktop window does not use (the web engine, widgets and the web channel stay).
+QT_UNUSED = [
+    "Qt3DAnimation", "Qt3DCore", "Qt3DExtras", "Qt3DInput", "Qt3DLogic", "Qt3DRender", "QtBluetooth", "QtCharts",
+    "QtConcurrent", "QtDataVisualization", "QtDesigner", "QtGraphs", "QtGraphsWidgets", "QtHelp", "QtHttpServer",
+    "QtLocation", "QtMultimedia", "QtMultimediaWidgets", "QtNfc", "QtPdf", "QtPdfWidgets", "QtQuick3D",
+    "QtRemoteObjects", "QtScxml", "QtSensors", "QtSerialBus", "QtSerialPort", "QtSpatialAudio", "QtSql",
+    "QtStateMachine", "QtSvgWidgets", "QtTest", "QtTextToSpeech", "QtUiTools", "QtWebSockets", "QtWebView",
+    "QtAxContainer", "QtOpenGLWidgets",
+]
+window = mode in ("app", "gui")
+if window:
+    # The desktop window: Qt WebEngine and the page (zir/assets/gui, xterm.js in zir/assets/term).
     datas += [(os.path.join(root, "zir", "assets"), "zir/assets")]
-    datas += collect_data_files("webview")
-    hiddenimports += collect_submodules("webview.platforms.cocoa") + ["webview.platforms.cocoa"]
+    hiddenimports += ["PySide6.QtWebEngineWidgets", "PySide6.QtWebEngineCore", "PySide6.QtWebChannel"]
+    excludes += [f"PySide6.{module}" for module in QT_UNUSED]
 else:
-    # The single binary needs only the icon (xterm.js is for the app window).
+    # The single binary needs only the icon; the window (Qt) stays out.
     datas += [(os.path.join(root, "zir", "assets", "zir.png"), "zir/assets")]
-    # pywebview's local web server needs these; the single binary has no window.
-    excludes += ["webview", "http.server", "socketserver"]
+    excludes += ["PySide6", "shiboken6", "zir.gui.main", "zir.gui.backend"]
 
 binaries = []
 if sys.platform == "win32":
@@ -108,6 +119,17 @@ if mode == "app":
             "NSHumanReadableCopyright": "MIT License",
         },
     )
+elif mode == "gui":
+    # onedir: Qt WebEngine is large; a folder starts instantly (onefile would unpack it every time).
+    exe = EXE(
+        pyz,
+        a.scripts,
+        exclude_binaries=True,
+        name="zir",
+        console=True,  # a terminal still gets the text interface; a double-click hides this console
+        icon=icon,
+    )
+    coll = COLLECT(exe, a.binaries, a.datas, name=name, strip=False, upx=False)
 else:
     exe = EXE(
         pyz,

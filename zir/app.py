@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import time
 from pathlib import Path
 
@@ -17,33 +16,30 @@ from textual.screen import ModalScreen
 from textual.widgets import Button, Footer, Header, Static, TabbedContent, TabPane
 
 from .clipboard import ClipboardMixin
-from .collector import Collector, ProbeError, build_collectors, interactive_command, local_shell_command
-from .config import DEFAULT_CONFIG, ConfigError, HostSpec, Settings
+from .collector import ProbeError, local_shell_command
+from .config import ConfigError, HostSpec, Settings
+from .controller import Fleet
 from .credentials import Vault
-from .hosts_file import add_host, remove_host
 from .glyphs import HEADER_ICON
 from .i18n import _, localized
-from .keysetup import KeySetupError, ensure_public_key, install_key, public_key_for
-from .poller import HostWorker
-from .prefs import load_prefs, save_prefs
-from .store import BAD_LEVELS, HostStore, Session, set_disabled
+from .keysetup import KeySetupError
+from .store import BAD_LEVELS, HostStore, Session
 from .widgets.badges import tab_label
 from .widgets.credentials import CredentialManager
 from .widgets.fleet_view import FleetView
-from .dbaccess import DbAccessError, setup_access
+from .dbaccess import DbAccessError
 from .widgets.db_access import DbAccessScreen
 from .widgets.host_editor import AddHostScreen, ConfirmRemove
 from .widgets.stack_sections import DbAccessRequested
 from .widgets.host_view import HostView
 from .widgets.password import PasswordScreen
 from .widgets.settings import RESTART, TITLES, SettingsScreen
-from .snippets import DETECT_SCRIPT
 from .widgets.switcher import hosts_provider
 from .widgets.terminal import TerminalView
 from .widgets.terminal_menu import TerminalMenu
 from .widgets.terminal_section import TerminalSection
 from .widgets.files_section import FileTable
-from .filesystems import FileSystem, server_files
+from .filesystems import FileSystem
 
 LOCAL_PANE = "local-pane"  # a shell on this computer, before Fleet
 FLEET_PANE = "fleet-pane"
@@ -240,23 +236,12 @@ class ZirApp(ClipboardMixin, App[str | None]):
         # Instant tab switches: no sliding underline or fade animations.
         self.animation_level = "none"
         self.sub_title = _("read-only server overview")
-        self.specs = list(specs)
-        self.collectors = collectors
-        self.settings = settings or Settings()
+        # The watched servers (zir/controller.py), shared with the desktop window.
+        self.control = Fleet(specs, collectors, settings, store=store, config_path=config_path,
+                             on_bad=self._host_went_bad)
         self.vault = Vault()  # identity cards, decrypted on first use
         self.session = session or Session()
         self.persist_session = persist_session
-        self.config_path = config_path
-        # A store from a previous run (language switch) keeps data and history.
-        self.store = store or HostStore(self.specs)
-        self.workers_by_host: dict[str, HostWorker] = {}
-        self._poll_jobs: dict = {}
-        self.apply_titles()
-        disabled = set(load_prefs().get("disabled_hosts", []))
-        for spec in self.specs:
-            off = not spec.enabled or spec.name in disabled
-            if off != self.store[spec.name].disabled:
-                set_disabled(self.store[spec.name], off)
 
         names = [spec.name for spec in self.specs]
         self.pane_ids = {name: f"host-{index}" for index, name in enumerate(names)}
@@ -275,41 +260,49 @@ class ZirApp(ClipboardMixin, App[str | None]):
     # Layout
     # ------------------------------------------------------------------
 
+    @property
+    def specs(self) -> list[HostSpec]:
+        return self.control.specs
+
+    @property
+    def collectors(self) -> dict:
+        return self.control.collectors
+
+    @property
+    def settings(self) -> Settings:
+        return self.control.settings
+
+    @property
+    def store(self) -> HostStore:
+        return self.control.store
+
+    @property
+    def config_path(self) -> Path | None:
+        return self.control.config_path
+
+    @property
+    def workers_by_host(self) -> dict:
+        return self.control.workers
+
     def apply_titles(self) -> None:
-        """Human names: F2 settings (prefs.json) win over `title` in hosts.toml."""
-        titles = load_prefs().get("titles", {})
-        titles = titles if isinstance(titles, dict) else {}
-        for spec in self.specs:
-            state = self.store[spec.name]
-            title = titles.get(spec.name) or spec.title
-            if title != state.title:
-                state.title = title
-                state.version += 1
+        self.control.apply_titles()
 
     def interval_of(self, name: str) -> float:
-        worker = self.workers_by_host.get(name)
-        base = self.store[name].spec.interval or self.settings.interval
-        if worker is not None and not worker.visible:
-            return base * self.settings.hidden_interval_factor
-        return base
+        return self.control.interval_of(name)
 
     def _host_pane(self, name: str) -> TabPane:
         state = self.store[name]
-        collector = self.collectors[name]
 
         async def check() -> str:
-            return await collector.run_script(DETECT_SCRIPT)
+            return await self.control.detect(name)
 
         def files() -> FileSystem:
-            return server_files(state.spec, collector, self.settings.connect_timeout)
+            return self.control.files(name)
 
         view = HostView(
             state,
             self.session.sections.get(name),
-            terminal_command=(
-                collector.terminal_command() if hasattr(collector, "terminal_command")
-                else interactive_command(state.spec, self.settings.connect_timeout)
-            ),
+            terminal_command=self.control.terminal_command(name),
             check_runner=check,
             files=files,
         )
@@ -334,9 +327,7 @@ class ZirApp(ClipboardMixin, App[str | None]):
         self.servers = self.query_one("#servers", TabbedContent)
         self.fleet = self.query_one(FleetView)
         self.local = self.query_one("#local-terminal", TerminalSection)
-        self._semaphore = asyncio.Semaphore(self.settings.max_parallel)
-        for spec in self.specs:
-            self._start_polling(spec)
+        self.control.start(lambda job, name: self.run_worker(job, group="poll", name=name, exclusive=False))
 
         self._sync_visibility()
         self.set_interval(FRAME_SECONDS, self._frame)
@@ -344,20 +335,6 @@ class ZirApp(ClipboardMixin, App[str | None]):
         # when it is the restored tab.
         if self.active_host is None:
             self.fleet.focus_table()
-
-    def _start_polling(self, spec: HostSpec) -> None:
-        worker = HostWorker(
-            spec.name,
-            self.collectors[spec.name],
-            self.store,
-            self._semaphore,
-            self.settings,
-            on_bad=self._host_went_bad,
-        )
-        self.workers_by_host[spec.name] = worker
-        self._poll_jobs[spec.name] = self.run_worker(
-            worker.run(), group="poll", name=f"poll:{spec.name}", exclusive=False
-        )
 
     # ------------------------------------------------------------------
     # Rendering
@@ -418,15 +395,7 @@ class ZirApp(ClipboardMixin, App[str | None]):
             self.fleet.refresh_data()
 
     def _sync_visibility(self) -> None:
-        active = self.active_host
-        for name, worker in self.workers_by_host.items():
-            was_visible = worker.visible
-            worker.visible = name == active
-            state = self.store[name]
-            if worker.visible and not was_visible and not state.paused:
-                last = state.reading.at if state.reading else 0
-                if time.time() - last > worker.interval:
-                    worker.poke()
+        self.control.set_visible(self.active_host)
 
     def on_tabbed_content_tab_activated(self, event: TabbedContent.TabActivated) -> None:
         if event.tabbed_content.id != "servers":
@@ -624,16 +593,8 @@ class ZirApp(ClipboardMixin, App[str | None]):
         if self._terminal_focused():
             raise SkipAction()
         self._keys_to_files()
-        for name, worker in self.workers_by_host.items():
-            if not self.store[name].paused:
-                worker.poke()
+        self.control.refresh_all()
         self.notify(_("Polling all hosts…"), timeout=1)
-
-    def _set_paused(self, name: str, paused: bool) -> None:
-        self.store[name].paused = paused
-        self.store[name].version += 1  # re-render the paused marker
-        if not paused:
-            self.workers_by_host[name].poke()
 
     def action_pause_host(self) -> None:
         if self.on_local:
@@ -642,8 +603,7 @@ class ZirApp(ClipboardMixin, App[str | None]):
         if name is None:
             self.action_pause_all()
             return
-        paused = not self.store[name].paused
-        self._set_paused(name, paused)
+        paused = self.control.toggle_paused(name)
         self.notify(f"{name}: {_('paused') if paused else _('resumed')}", timeout=1)
 
     def _current_or_selected_host(self) -> str | None:
@@ -656,22 +616,16 @@ class ZirApp(ClipboardMixin, App[str | None]):
         name = self._current_or_selected_host()
         if name is None:
             return
-        state = self.store[name]
-        if not state.spec.enabled:
-            self.notify(_("{name} is disabled in hosts.toml (enabled = false)", name=name), timeout=4)
+        try:
+            state = self.control.toggle_disabled(name)
+        except ConfigError as exc:
+            self.notify(str(exc), timeout=4)
             return
-        set_disabled(state, not state.disabled)
-        disabled = {s.spec.name for s in self.store if s.disabled}
-        save_prefs({"disabled_hosts": sorted(disabled)})
-        if not state.disabled:
-            self.workers_by_host[name].poke()
         message = _("{name}: disabled, not polled", name=name) if state.disabled else _("{name}: enabled", name=name)
         self.notify(message, timeout=2)
 
     def action_pause_all(self) -> None:
-        paused = not all(state.paused for state in self.store)
-        for state in self.store:
-            self._set_paused(state.spec.name, paused)
+        paused = self.control.pause_all()
         self.notify(_("All hosts paused") if paused else _("All hosts resumed"), timeout=1)
 
     # ------------------------------------------------------------------
@@ -680,13 +634,7 @@ class ZirApp(ClipboardMixin, App[str | None]):
 
     def _prompt_password(self, name: str, error: str = "") -> None:
         spec = self.store[name].spec
-        key = public_key_for(spec)
-        if key is None:
-            hint = _("a new key ~/.ssh/id_ed25519.pub")
-        elif key.is_relative_to(Path.home()):
-            hint = f"~/{key.relative_to(Path.home())}"
-        else:
-            hint = str(key)
+        hint = self.control.key_hint(name)
 
         def done(password: str | None) -> None:
             if password:
@@ -695,22 +643,13 @@ class ZirApp(ClipboardMixin, App[str | None]):
         self.push_screen(PasswordScreen(spec, hint, error), done)
 
     async def _install_key(self, name: str, password: str) -> None:
-        spec = self.store[name].spec
         self.notify(_("{name}: adding SSH key…", name=name), timeout=3)
         try:
-            public_key, created = await ensure_public_key(spec)
-            await install_key(
-                spec, password, public_key, connect_timeout=self.settings.connect_timeout
-            )
+            message = await self.control.install_key(name, password)
         except KeySetupError as exc:
             self._prompt_password(name, str(exc))
             return
-        if created:
-            message = _("{name}: key added (created {key}), connecting…", name=name, key=public_key.name)
-        else:
-            message = _("{name}: key added, connecting…", name=name)
         self.notify(message, title=_("SSH key"), timeout=5)
-        self.workers_by_host[name].poke()
 
     def on_db_access_requested(self, event: DbAccessRequested) -> None:
         event.stop()
@@ -727,12 +666,11 @@ class ZirApp(ClipboardMixin, App[str | None]):
     async def _setup_db_access(self, name: str, user: str, password: str) -> None:
         self.notify(_("{name}: checking database access…", name=self.store[name].label), timeout=3)
         try:
-            message = await setup_access(self.collectors[name], user, password)
+            message = await self.control.setup_db_access(name, user, password)
         except (DbAccessError, ProbeError) as exc:
             self._prompt_db_access(name, str(exc))
             return
         self.notify(message, title=self.store[name].label, timeout=8)
-        self.workers_by_host[name].poke()
 
     def action_add_key(self) -> None:
         name = self._current_or_selected_host()
@@ -748,18 +686,13 @@ class ZirApp(ClipboardMixin, App[str | None]):
 
     @property
     def hosts_path(self) -> Path:
-        return self.config_path or DEFAULT_CONFIG
+        return self.control.hosts_path
 
     def _refresh_fleet_label(self) -> None:
         self.servers.get_tab(FLEET_PANE).label = _("Fleet({n})", n=len(self.specs))
 
     async def _check_connection(self, spec: HostSpec) -> tuple[bool, str]:
-        collector = Collector(spec, timeout=self.settings.timeout, connect_timeout=self.settings.connect_timeout)
-        try:
-            out = await collector.run_script("hostname; uname -sr")
-        except ProbeError as exc:
-            return False, str(exc)
-        return True, " · ".join(line.strip() for line in out.splitlines() if line.strip())
+        return await self.control.check_connection(spec)
 
     def action_add_host(self) -> None:
         self._keys_to_terminal()  # Ctrl+N is "next history line" in the shell
@@ -772,20 +705,14 @@ class ZirApp(ClipboardMixin, App[str | None]):
         self.push_screen(AddHostScreen({s.name for s in self.specs}, ssh_aliases(), self._check_connection), done)
 
     async def add_server(self, spec: HostSpec, save: bool = True) -> None:
-        if save:
-            try:
-                add_host(self.hosts_path, spec)
-            except (ConfigError, OSError) as exc:
-                self.notify(str(exc), severity="error", timeout=6)
-                return
-        self.specs.append(spec)
-        state = self.store.add(spec)
-        state.title = spec.title
+        try:
+            state = self.control.add_server(spec, save)
+        except (ConfigError, OSError) as exc:
+            self.notify(str(exc), severity="error", timeout=6)
+            return
         self.pane_ids[spec.name] = pane = f"host-{self._pane_counter}"
         self._pane_counter += 1
         self.host_by_pane[pane] = spec.name
-        self.collectors[spec.name] = build_collectors([spec], self.settings.timeout, self.settings.connect_timeout, False)[spec.name]
-        self._start_polling(spec)
         self.fleet.add_host(state)
         self._refresh_fleet_label()
         await self.open_host(spec.name)
@@ -799,7 +726,7 @@ class ZirApp(ClipboardMixin, App[str | None]):
         if name is None:
             return
         state = self.store[name]
-        in_config = self.config_path is not None or DEFAULT_CONFIG.exists()
+        in_config = self.control.in_config
 
         def done(confirmed: bool | None) -> None:
             if confirmed:
@@ -810,14 +737,10 @@ class ZirApp(ClipboardMixin, App[str | None]):
     async def remove_server(self, name: str) -> None:
         label = self.store[name].label
         try:
-            removed = remove_host(self.hosts_path, name)
+            removed = self.control.remove_from_config(name)
         except (ConfigError, OSError) as exc:
             self.notify(str(exc), severity="error", timeout=6)
             return
-        job = self._poll_jobs.pop(name, None)
-        if job is not None:
-            job.cancel()
-        self.workers_by_host.pop(name, None)
         if name in self.open_hosts:
             view = self.servers.query_one(f"#{self.pane_ids[name]} HostView", HostView)
             terminal = view.terminal()
@@ -830,9 +753,7 @@ class ZirApp(ClipboardMixin, App[str | None]):
             await self.servers.remove_pane(self.pane_ids[name])
             self._activate_index(min(index, len(self._pane_order()) - 1))
         self.fleet.remove_host(name)
-        self.specs = [spec for spec in self.specs if spec.name != name]
-        self.store.remove(name)
-        self.collectors.pop(name, None)
+        self.control.forget(name)
         self.host_by_pane.pop(self.pane_ids.pop(name), None)
         self._refresh_fleet_label()
         self._sync_visibility()

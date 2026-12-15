@@ -21,19 +21,15 @@ from ..credentials import Credential, Vault
 from ..filesystems import (
     EDIT_LIMIT,
     VIEW_LIMIT,
-    Cancelled,
     Entry,
     FileSystem,
     FsError,
     ShellFS,
     check_name,
-    copy_items,
-    is_inside,
-    plan_copy,
-    removable,
 )
 from ..formatting import human_bytes
 from ..i18n import _, _n, localized
+from ..transfer import TransferResult, check_destination, transfer
 from .credentials import MANAGE
 from .file_dialogs import SELF, AskText, Confirm, OverwriteScreen, ProgressScreen, RunAsScreen, ViewerScreen, hex_dump
 
@@ -716,118 +712,65 @@ class FilesSection(Vertical):
         if destination is None:
             return
         destination = destination.strip() or target.path
-        same_fs = source.fs is target.fs
-        if same_fs and destination.rstrip("/\\") == source.path.rstrip("/\\"):
-            self._fail(_("Cannot copy a file onto itself"))
-            return
-        if same_fs and any(is_inside(source.fs, source.path, name, destination) for name in names):
-            self._fail(_("Cannot copy a folder into itself"))
+        try:
+            check_destination(source.fs, source.path, names, target.fs, destination)
+        except FsError as exc:
+            self._fail(exc)
             return
 
         cancel = threading.Event()
         progress = ProgressScreen(f"{verb}: {what} → {destination}", cancel)
         await self.app.push_screen(progress)
-        cancelled = False
-        errors: list[str] = []
-        skip: set[str] = set()
-        copied = 0
+        app = self.app
+        loop_thread = threading.current_thread()
+
+        class Ui:
+            async def ask_overwrite(self, conflict, number: int, total: int) -> str:
+                return await app.push_screen_wait(OverwriteScreen(conflict, number, total, f"→ {destination}"))
+
+            def start(self, total_bytes: int, files: int) -> None:
+                progress.start(total_bytes, files)
+
+            def advance(self, done: int, name: str) -> None:
+                if threading.current_thread() is loop_thread:
+                    progress.advance(done, name)
+                else:
+                    app.call_from_thread(progress.advance, done, name)
+
+            def phase(self, text: str) -> None:
+                progress.phase(text)
+
+        result = None
         try:
-            if move and same_fs:
-                progress.phase(_("Moving…"))
-                for name in names:
-                    try:
-                        await asyncio.to_thread(source.fs.rename, source.fs.join(source.path, name),
-                                                source.fs.join(destination, name))
-                        copied += 1
-                    except FsError as exc:
-                        errors.append(f"{name}: {exc}")
-            else:
-                try:
-                    items, conflicts, problems, blocked = await asyncio.to_thread(
-                        plan_copy, source.fs, source.path, names, target.fs, destination)
-                except FsError as exc:
-                    self._fail(exc, _("Cannot prepare the copy"))
-                    return
-                errors += problems
-                skip |= blocked
-                decision = ""
-                for number, conflict in enumerate(conflicts, 1):
-                    rel = conflict.source.rel
-                    if decision == "all":
-                        continue
-                    if decision == "none" or (decision == "newer" and conflict.source.mtime <= conflict.target.mtime):
-                        skip.add(rel)
-                        continue
-                    if decision == "newer":
-                        continue
-                    answer = await self.app.push_screen_wait(
-                        OverwriteScreen(conflict, number, len(conflicts), f"→ {destination}"))
-                    if answer == "cancel":
-                        cancelled = True
-                        return
-                    if answer == "no":
-                        skip.add(rel)
-                    elif answer in ("all", "none", "newer"):
-                        decision = answer
-                        if answer == "none" or (answer == "newer" and conflict.source.mtime <= conflict.target.mtime):
-                            skip.add(rel)
-                chosen = [item for item in items if item.rel not in skip]
-                files = [item for item in chosen if item.kind != "dir"]
-                if not chosen:
-                    self.app.notify(_("Nothing to copy: every file was skipped"), timeout=4)
-                    return
-                total = sum(item.size for item in files)
-                progress.start(total, len(files))
-                state = {"done": 0, "shown": 0.0}
-
-                def tick(count: int, name: str) -> None:
-                    state["done"] += count
-                    now = time.monotonic()
-                    if now - state["shown"] >= 0.1:
-                        state["shown"] = now
-                        self.app.call_from_thread(progress.advance, state["done"], name)
-
-                try:
-                    errors += await asyncio.to_thread(
-                        copy_items, source.fs, source.path, names, items, target.fs, destination, skip, tick, cancel)
-                except Cancelled:
-                    cancelled = True
-                except FsError as exc:
-                    if cancel.is_set():
-                        cancelled = True
-                    else:
-                        errors.append(str(exc))
-                if not cancelled and not cancel.is_set():
-                    progress.advance(total, "")
-                    copied = len(files)
-                    if move and not errors:
-                        progress.phase(_("Deleting the originals…"))
-                        try:
-                            await asyncio.to_thread(source.fs.remove, source.path, removable(names, skip))
-                        except FsError as exc:
-                            errors.append(str(exc))
-                elif cancel.is_set():
-                    cancelled = True
+            result = await transfer(source.fs, source.path, names, target.fs, destination, move, Ui(), cancel)
+        except FsError as exc:
+            self._fail(exc, _("Cannot prepare the copy"))
+            return
         finally:
             if progress.is_attached:
                 progress.dismiss()
-            if not cancelled and not errors:
+            if result is not None and result.ok:
                 source.marked.clear()
             source.reload()
             if target is not source:
                 target.reload(select=names[0] if destination == target.path else None)
-        if cancelled:
+        self._report(result, move)
+
+    def _report(self, result: TransferResult, move: bool) -> None:
+        if result.nothing:
+            self.app.notify(_("Nothing to copy: every file was skipped"), timeout=4)
+        elif result.cancelled:
             self.app.notify(_("Stopped. Files copied so far stay where they are."), severity="warning", timeout=6)
-        elif errors:
+        elif result.errors:
+            errors = result.errors
             more = len(errors) - 6
             text = "\n".join(errors[:6]) + ("\n" + _n("…and {n} more", "…and {n} more", more) if more > 0 else "")
             self.app.notify(text, title=_("Done with problems"), severity="warning", timeout=12)
         else:
             done = _("Moved") if move else _("Copied")
-            skipped = len(skip)
-            message = f"{done}: " + _n("{n} file", "{n} files", copied)
-            if skipped:
-                message += " · " + _n("{n} skipped", "{n} skipped", skipped)
+            message = f"{done}: " + _n("{n} file", "{n} files", result.copied)
+            if result.skipped:
+                message += " · " + _n("{n} skipped", "{n} skipped", result.skipped)
             self.app.notify(message, timeout=4)
 
     async def _rename(self, panel: FilePanel) -> None:

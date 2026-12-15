@@ -210,8 +210,10 @@ def test_permission_denied_asks_password_and_installs_key(monkeypatch):
     async def fake_key(spec_):
         return Path("/tmp/id_ed25519.pub"), False
 
-    monkeypatch.setattr(app_module, "install_key", fake_install)
-    monkeypatch.setattr(app_module, "ensure_public_key", fake_key)
+    from zir import controller
+
+    monkeypatch.setattr(controller, "install_key", fake_install)
+    monkeypatch.setattr(controller, "ensure_public_key", fake_key)
 
     async def scenario():
         inner = build_collectors([HostSpec(name="web-1", target="web-1")], 8.0, 5, demo=True)["web-1"]

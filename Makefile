@@ -2,11 +2,12 @@ PYTHON ?= python3
 
 .PHONY: build build-all test clean
 
-# Single-file executable for this machine -> dist/zir-<os>-<arch>
+# This machine -> dist/: zir-<os>-<arch> (one file, text interface) and the desktop app
+# (.dmg on macOS, .zip on Windows, .tar.gz on Linux)
 build:
 	$(PYTHON) scripts/build.py
 
-# macOS (arm64, x86_64) + Linux (x86_64, arm64) + Windows via GitHub Actions -> dist/
+# macOS (arm64) + Linux (x86_64, arm64) + Windows via GitHub Actions -> dist/
 build-all:
 	$(PYTHON) scripts/build.py --all
 

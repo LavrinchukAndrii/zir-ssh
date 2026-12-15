@@ -313,6 +313,7 @@ def test_php56_centos_style_with_idle_ondemand_pool():
 def test_php_section_shows_idle_pools(monkeypatch):
     import asyncio
 
+    from zir import views
     from zir.services import PhpMaster, PhpPool, ProcGroup
     from test_app import make_app
 
@@ -331,7 +332,7 @@ def test_php_section_shows_idle_pools(monkeypatch):
             app.store["web-1"].paused = True  # keep this reading on screen
             view.show_section("php")
             await pilot.pause(0.3)
-            view.render_php(reading)
+            view._apply(views.php(app.store["web-1"], reading))
             await pilot.pause(0.2)
             head = str(view.query_one("#php-head").render())
             assert "PHP-FPM 5.6.40" in head and "not running" not in head

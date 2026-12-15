@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
-"""Build single-file `zir` executables.
+"""Build `zir`: a single-file executable (text interface) and the desktop app.
 
-  python scripts/build.py          # executable for this OS/arch -> dist/
+  python scripts/build.py          # this OS/arch -> dist/
+                                   #   zir-<os>-<arch>[.exe]          one file, the text interface
+                                   #   zir-macos-arm64.dmg            zir.app with the desktop window
+                                   #   zir-windows-x86_64.zip         folder with zir.exe and the window
+                                   #   zir-linux-<arch>.tar.gz        folder with zir and the window
   python scripts/build.py --all    # macOS + Linux + Windows via GitHub Actions -> dist/
   python scripts/build.py --ci     # used by the workflow (current interpreter, no venv)
 
@@ -58,7 +62,7 @@ def ensure_venv() -> Path:
     return python
 
 
-def smoke_test(binary: Path) -> None:
+def smoke_test(binary: Path, window: bool = False) -> None:
     run(binary, "--version")
     # Exit code 1 means "some demo host is not ok", which is expected.
     result = subprocess.run(
@@ -75,12 +79,62 @@ def smoke_test(binary: Path) -> None:
         raise SystemExit("smoke test failed: empty report")
     print(f"smoke test ok: {len(hosts)} demo host(s)")
     # The UI itself, without a screen: catches modules missing from the binary.
-    result = subprocess.run([str(binary)], capture_output=True, text=True, timeout=180,
-                            env={**os.environ, "ZIR_SELF_TEST": "1"})
-    if result.returncode != 0 or "self test ok" not in result.stdout:
+    env = {**os.environ, "ZIR_SELF_TEST": "1", "ZIR_SELF_TEST_WINDOW": "1" if window else "0"}
+    result = subprocess.run([str(binary)], capture_output=True, text=True, timeout=300, env=env)
+    expected = "self test ok (window)" if window else "self test ok"
+    if result.returncode != 0 or expected not in result.stdout:
         sys.stderr.write(result.stdout[-4000:] + result.stderr[-4000:])
         raise SystemExit(f"UI self test failed: exit code {result.returncode}")
-    print("UI self test ok")
+    print("UI self test ok" + (" (text interface and desktop window)" if window else ""))
+
+
+# Qt libraries the desktop window never loads (PyInstaller copies all of PySide6's). Every name
+# here was checked against what QtWebEngineWidgets, QtWebEngineProcess and the platform plugins
+# link to; the window self test runs after the trim, so a mistake fails the build.
+QT_UNUSED_PREFIXES = (
+    "Qt3D", "QtQuick3D", "QtCharts", "QtDataVisualization", "QtGraphs", "QtLabs", "QtLocation",
+    "QtMultimedia", "QtRemoteObjects", "QtScxml", "QtSensors", "QtSerialPort", "QtSerialBus", "QtSpatialAudio",
+    "QtSql", "QtStateMachine", "QtTest", "QtQuickTest", "QtTextToSpeech", "QtVirtualKeyboard", "QtWebView",
+    "QtWebSockets", "QtShaderTools", "QtQuickControls2", "QtQuickDialogs2", "QtQuickTimeline",
+    "QtQuickVectorImage", "QtQuickParticles", "QtQuickEffects", "QtQuickShapes", "QtQuickLayouts",
+    "QtQuickTemplates2", "QtQuickNativeStyle", "QtQmlDesignSupport", "QtQmlLocalStorage", "QtQmlXmlListModel",
+    "QtQmlNetwork", "QtQmlCore", "QtWebEngineQuick", "QtWebChannelQuick", "QtPositioningQuick", "QtPdfQuick",
+    "QtConcurrent", "QtSvgWidgets", "QtHelp", "QtDesigner", "QtUiTools", "QtNfc", "QtBluetooth", "QtHttpServer",
+)
+KEEP_LOCALES = ("en-US.pak", "uk.pak")
+
+
+def _qt_module(path: Path) -> str | None:
+    """QtFoo for QtFoo.framework (macOS), libQt6Foo.so.6 (Linux), Qt6Foo.dll (Windows)."""
+    name = path.name
+    for prefix, suffix in (("", ".framework"), ("libQt6", ".so.6"), ("Qt6", ".dll")):
+        if name.startswith(prefix or "Qt") and name.endswith(suffix):
+            core = name[len(prefix):-len(suffix)]
+            return core if prefix == "" else "Qt" + core
+    return None
+
+
+def trim_qt(root: Path) -> None:
+    """Drop the parts of Qt the window does not use: about a third of the app's size."""
+    removed = 0
+    for path in list(root.rglob("*")):
+        if not path.exists() or path.is_symlink():
+            continue
+        module = _qt_module(path)
+        unused = module is not None and module.startswith(QT_UNUSED_PREFIXES)
+        if path.name == "qtwebengine_devtools_resources.pak":
+            unused = True
+        if path.parent.name == "qtwebengine_locales" and path.name not in KEEP_LOCALES:
+            unused = True
+        if path.is_dir() and path.name == "qml" and path.parent.name == "Qt":
+            unused = True  # QML imports: the window has no QML
+        if unused:
+            removed += sum(f.stat().st_size for f in ([path] if path.is_file() else path.rglob("*")) if f.is_file())
+            shutil.rmtree(path) if path.is_dir() else path.unlink()
+    for link in root.rglob("*"):  # links into what was removed (macOS bundles have many)
+        if link.is_symlink() and not link.exists():
+            link.unlink()
+    print(f"trimmed Qt: {removed / 1024**2:.0f} MiB")
 
 
 def pyinstaller(python: Path, mode: str, distpath: Path, name: str) -> None:
@@ -106,9 +160,10 @@ def build_macos_dmg(python: Path, name: str) -> Path:
     shutil.rmtree(app_dist, ignore_errors=True)
     pyinstaller(python, "app", app_dist, name)
     app = app_dist / "zir.app"
+    trim_qt(app / "Contents")
     # One consistent ad-hoc signature for the whole bundle (arm64 refuses unsigned code).
     run("codesign", "--force", "--deep", "--sign", "-", app)
-    smoke_test(app / "Contents" / "MacOS" / "zir")
+    smoke_test(app / "Contents" / "MacOS" / "zir", window=True)
 
     dmg = DIST / f"{name}.dmg"
     dmg.unlink(missing_ok=True)
@@ -116,6 +171,21 @@ def build_macos_dmg(python: Path, name: str) -> Path:
     run(python, "-m", "dmgbuild", "-s", packaging / "dmg_settings.py",
         "-D", f"app={app}", "-D", f"packaging={packaging}", "Zir SSH", dmg)
     return dmg
+
+
+def build_desktop_archive(python: Path, name: str) -> Path:
+    """Windows / Linux: the folder with zir and the desktop window, as .zip / .tar.gz."""
+    gui_dist = BUILD / "gui-dist"
+    shutil.rmtree(gui_dist, ignore_errors=True)
+    pyinstaller(python, "gui", gui_dist, "zir")
+    folder = gui_dist / "zir"
+    trim_qt(folder)
+    smoke_test(folder / ("zir.exe" if sys.platform == "win32" else "zir"), window=True)
+    archive_format = "zip" if sys.platform == "win32" else "gztar"
+    base = DIST / name
+    for old in (DIST / f"{name}.zip", DIST / f"{name}.tar.gz"):
+        old.unlink(missing_ok=True)
+    return Path(shutil.make_archive(str(base), archive_format, root_dir=gui_dist, base_dir="zir"))
 
 
 def build_local(python: Path) -> list[Path]:
@@ -128,6 +198,8 @@ def build_local(python: Path) -> list[Path]:
     built = [binary]
     if sys.platform == "darwin":
         built.append(build_macos_dmg(python, name))
+    else:
+        built.append(build_desktop_archive(python, name))
 
     print()
     for path in built:

@@ -116,3 +116,15 @@ def suggest_name(target: str, taken: set[str]) -> str:
     while name in taken:
         name, index = f"{base}-{index}", index + 1
     return name
+
+
+def spec_from_form(address: str, port: str, name: str, title: str, identity: str, taken: set[str]) -> HostSpec:
+    """The "New server" form (TUI and window) as a HostSpec; raises ConfigError with what is wrong."""
+    target, port_number = parse_address(address.strip(), port.strip())
+    name = name.strip() or suggest_name(target, taken)
+    if not NAME_RE.match(name):
+        raise ConfigError(_("name: latin letters, digits, dots, dashes; no spaces"))
+    if name in taken:
+        raise ConfigError(_("a server named {name} already exists", name=name))
+    return HostSpec(name=name, target=target, port=port_number, title=title.strip() or None,
+                    identity=identity.strip() or None)

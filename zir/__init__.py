@@ -1,3 +1,3 @@
-"""zir: read-only multi-host server overview for the terminal."""
+"""zir: read-only multi-host server overview, in a desktop window or in the terminal."""
 
-__version__ = "0.3.1"
+__version__ = "0.4.0"

@@ -3,6 +3,7 @@ import sys
 import pytest
 
 from zir import desktop
+from zir.gui import available
 
 
 def test_install_desktop_entry(tmp_path, monkeypatch):
@@ -10,7 +11,9 @@ def test_install_desktop_entry(tmp_path, monkeypatch):
     entry, icon = desktop.install_desktop_entry()
     assert icon.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
     text = entry.read_text(encoding="utf-8")
-    assert "Terminal=true" in text
+    gui = available()
+    assert ("Terminal=false" if gui else "Terminal=true") in text
+    assert ("--gui" in text) == gui
     assert f"Icon={icon}" in text
     assert "Exec=" in text
 

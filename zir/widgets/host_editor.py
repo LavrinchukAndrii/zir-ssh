@@ -14,7 +14,7 @@ from textual.widgets import Button, Input, Select, Static
 
 from ..glyphs import plain
 from ..config import ConfigError, HostSpec
-from ..hosts_file import NAME_RE, parse_address, suggest_name
+from ..hosts_file import spec_from_form, suggest_name
 from ..i18n import _, localized
 from ..sshconfig import SshAlias
 
@@ -105,15 +105,9 @@ class AddHostScreen(ModalScreen[HostSpec | None]):
             self.query_one("#host-name", Input).value = suggest_name(target, self.taken) if target else ""
 
     def spec(self) -> HostSpec:
-        value = lambda selector: self.query_one(selector, Input).value.strip()  # noqa: E731
-        target, port = parse_address(value("#host-address"), value("#host-port"))
-        name = value("#host-name") or suggest_name(target, self.taken)
-        if not NAME_RE.match(name):
-            raise ConfigError(_("name: latin letters, digits, dots, dashes; no spaces"))
-        if name in self.taken:
-            raise ConfigError(_("a server named {name} already exists", name=name))
-        return HostSpec(name=name, target=target, port=port, title=value("#host-title") or None,
-                        identity=value("#host-identity") or None)
+        value = lambda selector: self.query_one(selector, Input).value  # noqa: E731
+        return spec_from_form(value("#host-address"), value("#host-port"), value("#host-name"),
+                              value("#host-title"), value("#host-identity"), self.taken)
 
     # -- actions -----------------------------------------------------------------
 

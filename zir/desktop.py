@@ -1,4 +1,4 @@
-"""Desktop integration: open a terminal when started from Finder, Linux menu entry."""
+"""Desktop integration: the app icon opens the desktop window; terminals, the Linux menu entry."""
 
 from __future__ import annotations
 
@@ -37,21 +37,10 @@ def _terminal_env() -> str | None:
     return os.environ.get("ZIR_TERMINAL") or os.environ.get("SDECK_TERMINAL")
 
 
-def open_own_window() -> int | None:
-    """macOS: run zir in zir.app's own window, so the Dock shows zir, not Terminal.
+def gui_available() -> bool:
+    from .gui import available
 
-    None means "use a terminal app instead": ZIR_TERMINAL asks for one, or
-    the window parts (pywebview) are missing.
-    """
-    if _terminal_env():
-        return None
-    try:
-        import webview  # noqa: F401
-
-        from .window import run_window
-    except ImportError:
-        return None
-    return run_window()
+    return available() and not _terminal_env()
 
 
 def resize_terminal(columns: int = WINDOW_COLUMNS, rows: int = WINDOW_ROWS) -> None:
@@ -78,6 +67,34 @@ def started_in_legacy_console() -> bool:
         and "WT_SESSION" not in os.environ
         and not os.environ.get("ZIR_NO_WT")
     )
+
+
+def owns_console() -> bool:
+    """Windows: the console was created for this process alone (a double-click), not a shell's."""
+    if sys.platform != "win32":
+        return False
+    import ctypes
+
+    processes = (ctypes.c_uint * 4)()
+    try:
+        return ctypes.windll.kernel32.GetConsoleProcessList(processes, 4) == 1
+    except (AttributeError, OSError):
+        return False
+
+
+def hide_console() -> None:
+    """Windows: drop the empty console window a double-click opened (the desktop window needs none)."""
+    if sys.platform != "win32":
+        return
+    import ctypes
+
+    try:
+        window = ctypes.windll.kernel32.GetConsoleWindow()
+        if window:
+            ctypes.windll.user32.ShowWindow(window, 0)  # SW_HIDE
+        ctypes.windll.kernel32.FreeConsole()
+    except (AttributeError, OSError):
+        pass
 
 
 def reopen_in_windows_terminal() -> bool:
@@ -121,7 +138,14 @@ def _executable() -> str:
 
 
 def install_desktop_entry() -> list[Path]:
-    """Linux: add zir with its icon to the applications menu (per user, no sudo)."""
+    """Linux: add zir with its icon to the applications menu (per user, no sudo).
+
+    The entry opens the desktop window; without PySide6 (pip install without the
+    gui extra) it opens the text interface in a terminal instead.
+    """
+    from .gui import available
+
+    gui = available()
     data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
     icon = data / "icons" / "hicolor" / "512x512" / "apps" / "zir.png"
     entry = data / "applications" / "zir.desktop"
@@ -138,9 +162,9 @@ def install_desktop_entry() -> list[Path]:
         "GenericName[uk]=Моніторинг серверів\n"
         "Comment=Read-only overview of your servers over SSH\n"
         "Comment[uk]=Огляд ваших серверів через SSH, лише для читання\n"
-        f"Exec={_executable()}\n"
+        f"Exec={_executable()}{' --gui' if gui else ''}\n"
         f"Icon={icon}\n"
-        "Terminal=true\n"
+        f"Terminal={'false' if gui else 'true'}\n"
         "Categories=System;Monitor;Network;\n"
         "Keywords=ssh;server;monitoring;\n",
         encoding="utf-8",
