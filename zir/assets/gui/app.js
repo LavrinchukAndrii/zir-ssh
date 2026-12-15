@@ -5,7 +5,7 @@ import { Button, Dialogs, Icon, Menu, Spans, Toasts, Tooltip, confirmDialog, dia
 import { HostView, setSection } from "./sections.js";
 import { FleetView, hostMenu } from "./fleet.js";
 import { TerminalSection, activeSession, closeAllTerminals, closeScope, setTerminalFontSize, useTerminalEvents } from "./terminal.js";
-import { closeFiles } from "./files.js";
+import { closeFiles, redrawFiles } from "./files.js";
 import { addHostDialog, addKeyDialog, cardsDialog, helpDialog, mySnippetsDialog, paletteDialog, removeHostDialog, settingsDialog, terminalMenu } from "./dialogs.js";
 
 // ---- tabs -----------------------------------------------------------------------------------------
@@ -309,7 +309,19 @@ async function selfTest() {
       await setSection(name, section);
       if (store.get().init.tool_sections.includes(section)) {
         await sleep(section === "terminal" ? 1500 : 800);
-        if (section === "files") await until(() => document.querySelectorAll(".panel .tbl tbody tr").length > 0, 15000, "files");
+        if (section === "files") {
+          await until(() => document.querySelectorAll(".panel .tbl tbody tr").length > 0, 15000, "files");
+          const wrap = document.querySelector(".panel .tbl-wrap");
+          if (wrap && wrap.scrollHeight > wrap.clientHeight + 40) { // a redraw must not jump back to the cursor
+            wrap.scrollTop = wrap.scrollHeight;
+            await sleep(100);
+            const scrolled = wrap.scrollTop;
+            redrawFiles(name);
+            await sleep(300);
+            if (wrap.scrollTop < scrolled - 20) throw new Error("the file list jumped back to the cursor after a redraw");
+            wrap.scrollTop = 0;
+          }
+        }
       } else {
         await until(() => { const d = store.get().hostData[name]; return d && d.section === section && (d.content || d.message); }, 15000, section);
         await sleep(150);

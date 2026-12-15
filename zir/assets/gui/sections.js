@@ -109,8 +109,10 @@ function Services({ value }) {
 
 function Logs({ value }) {
   const ref = useRef();
-  useEffect(() => { if (ref.current) ref.current.scrollTop = ref.current.scrollHeight; }, [value]);
-  return html`<div class="card"><div class="logs scroll" ref=${ref} style="max-height:calc(100vh - 230px)">
+  const follow = useRef(true); // keep to the newest lines only while the user is at the bottom
+  useEffect(() => { if (ref.current && follow.current) ref.current.scrollTop = ref.current.scrollHeight; }, [value]);
+  const onScroll = (e) => { const el = e.currentTarget; follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24; };
+  return html`<div class="card"><div class="logs scroll" ref=${ref} onScroll=${onScroll} style="max-height:calc(100vh - 230px)">
     ${value.lines.map((line) => html`<div><${Spans} s=${line} /></div>`)}</div></div>`;
 }
 

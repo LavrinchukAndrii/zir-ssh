@@ -191,7 +191,7 @@ function Panel({ fm, host, side }) {
   useEffect(() => {
     const row = body.current && body.current.querySelector("tr.cur");
     if (row) row.scrollIntoView({ block: "nearest" });
-  });
+  }, [panel.cursor, panel.path]); // only when the cursor moves: redraws must not undo the user's scrolling
 
   const activate = () => { if (fm.active !== side) { fm.active = side; fm.redraw(); } };
   const click = (e, entry) => {
@@ -656,6 +656,11 @@ async function runAs(fm, host) {
 }
 
 /** A host's tab was closed: forget its panels. */
+export function redrawFiles(host) { // self test: a redraw must keep the user's scrolling
+  const fm = sessions.get(host);
+  if (fm && fm.redraw) fm.redraw();
+}
+
 export function closeFiles(host) {
   const fm = sessions.get(host);
   if (fm && fm.sid != null) rpc("fs_close", { sid: fm.sid }).catch(() => {});

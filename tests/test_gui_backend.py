@@ -110,7 +110,13 @@ def test_files_copy_asks_before_overwriting(backend, tmp_path):
     assert stages[0] == "begin" and stages[-1] == "end" and "start" in stages
 
 
-def test_cards_and_snippets(backend):
+def test_cards_and_snippets(backend, tmp_path, monkeypatch):
+    from zir import credentials
+
+    keys = tmp_path / "ssh"  # the cards are encrypted with an SSH key; CI machines have none
+    keys.mkdir()
+    (keys / "id_ed25519").write_bytes(b"-----BEGIN OPENSSH PRIVATE KEY-----\nfake-key\n")
+    monkeypatch.setattr(credentials, "ssh_dir", lambda: keys)
     saved = call(backend, "save_card", name="root on web", login="root", password="secret")
     cards = call(backend, "cards")["cards"]
     assert [c["name"] for c in cards] == ["root on web"]
