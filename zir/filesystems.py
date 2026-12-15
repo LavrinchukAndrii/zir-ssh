@@ -31,6 +31,7 @@ from dataclasses import dataclass
 from typing import Callable, Iterable
 
 from .i18n import _
+from .paths import no_window
 
 CHUNK = 256 * 1024
 VIEW_LIMIT = 512 * 1024  # F3 shows at most this much of a file
@@ -604,7 +605,8 @@ class Runner:
     def popen(self, script: str, args: Iterable[str] = (), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE):
         errors = tempfile.TemporaryFile()
         try:
-            process = subprocess.Popen(self.argv(script, args), stdin=stdin, stdout=stdout, stderr=errors)
+            process = subprocess.Popen(self.argv(script, args), stdin=stdin, stdout=stdout, stderr=errors,
+                                       **no_window())
         except OSError as exc:
             errors.close()
             raise FsError(str(exc)) from None
@@ -616,7 +618,7 @@ class Runner:
         try:
             done = subprocess.run(
                 self.argv(script, args), input=data, capture_output=True, timeout=timeout,
-                stdin=None if data is not None else subprocess.DEVNULL,
+                stdin=None if data is not None else subprocess.DEVNULL, **no_window(),
             )
         except subprocess.TimeoutExpired:
             raise FsError(_("timeout after {sec}s", sec=f"{timeout:.0f}")) from None
@@ -673,7 +675,7 @@ class SuRunner:
         try:
             process = subprocess.Popen(
                 self._command(script, list(args)), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
+                stderr=subprocess.PIPE, **no_window(),
             )
         except OSError as exc:
             raise FsError(str(exc)) from None

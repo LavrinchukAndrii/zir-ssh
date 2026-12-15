@@ -16,6 +16,21 @@ APP = "zir"
 LEGACY_APP = "serverdeck"
 
 
+# subprocess.CREATE_NO_WINDOW exists only on Windows.
+CREATE_NO_WINDOW = 0x08000000
+
+
+def no_window() -> dict:
+    """Windows: background programs (ssh, ssh-keygen) open no console window.
+
+    The desktop window frees its console (desktop.hide_console), so Windows would
+    give every console child its own visible window; this flag gives it a hidden
+    console instead, which its own children (SSH_ASKPASS) inherit."""
+    if sys.platform == "win32":
+        return {"creationflags": CREATE_NO_WINDOW}
+    return {}
+
+
 def _xdg(variable: str, fallback: str, app: str = APP) -> Path:
     return Path(os.environ.get(variable) or Path.home() / fallback) / app
 

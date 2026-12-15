@@ -6,6 +6,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Windows desktop window: console windows of `ssh.exe` no longer flash over the app on every poll.
+  Background programs (ssh, ssh-keygen) now start with a hidden console.
+
 ## [0.4.0] - 2026-12-15
 
 ### Added

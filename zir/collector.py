@@ -16,7 +16,7 @@ from .config import HostSpec
 from .i18n import _
 from .demo_stack import DemoStack
 from .services import StackTracker
-from .paths import cache_dir
+from .paths import cache_dir, no_window
 from .probes import (
     CpuSample,
     DiskUsage,
@@ -203,6 +203,7 @@ class Collector:
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
+            **no_window(),
         )
         try:
             stdout, stderr = await asyncio.wait_for(

@@ -37,6 +37,7 @@ from ..hosts_file import spec_from_form, suggest_name
 from ..i18n import LANGUAGES, _, _n, get_language, set_language
 from ..keysetup import KeySetupError
 from ..locale_uk import UK, UK_PLURAL
+from ..paths import no_window
 from ..prefs import load_prefs, prefs_path, save_prefs
 from ..ptysession import BACKEND as PTY_BACKEND
 from ..ptysession import PtySession
@@ -75,7 +76,7 @@ def _login_path(shell: str) -> str | None:
         return None
     try:
         result = subprocess.run([shell, "-l", "-c", 'printf %s "$PATH"'], capture_output=True, text=True,
-                                timeout=3, stdin=subprocess.DEVNULL)
+                                timeout=3, stdin=subprocess.DEVNULL, **no_window())
     except (OSError, subprocess.SubprocessError):
         return None
     return result.stdout.strip() or None

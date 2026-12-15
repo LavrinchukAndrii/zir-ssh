@@ -18,6 +18,8 @@ from textual import events
 from textual.actions import SkipAction
 from textual.binding import Binding
 
+from .paths import no_window
+
 
 @functools.cache
 def _clipboard_tools() -> tuple[list[str] | None, list[str] | None]:
@@ -132,7 +134,7 @@ def _copier() -> ThreadPoolExecutor:
 
 def _run_copy(command: list[str], text: str) -> None:
     try:
-        subprocess.run(command, input=text.encode(), timeout=2, check=False)
+        subprocess.run(command, input=text.encode(), timeout=2, check=False, **no_window())
     except (OSError, subprocess.SubprocessError):
         pass
 
@@ -153,7 +155,7 @@ def paste_text(app) -> str:
     _copy, paste = _clipboard_tools()
     if paste:
         try:
-            return subprocess.run(paste, capture_output=True, timeout=2, check=False).stdout.decode(errors="replace")
+            return subprocess.run(paste, capture_output=True, timeout=2, check=False, **no_window()).stdout.decode(errors="replace")
         except (OSError, subprocess.SubprocessError):
             pass
     return getattr(app, "_clipboard", "") or ""

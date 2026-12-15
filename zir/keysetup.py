@@ -16,7 +16,7 @@ from pathlib import Path
 
 from .config import HostSpec
 from .i18n import _
-from .paths import cache_dir
+from .paths import cache_dir, no_window
 
 ASKPASS_ENV = "ZIR_ASKPASS_FILE"
 DEFAULT_KEYS = ("id_ed25519", "id_ecdsa", "id_rsa")
@@ -72,6 +72,7 @@ async def create_default_key() -> Path:
         stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
+        **no_window(),
     )
     _stdout, stderr = await process.communicate()
     if process.returncode != 0:
@@ -162,6 +163,7 @@ async def install_key(
             stderr=asyncio.subprocess.PIPE,
             env=env,
             start_new_session=sys.platform != "win32",  # no controlling tty: ssh must use askpass
+            **no_window(),
         )
         try:
             _stdout, stderr = await asyncio.wait_for(
