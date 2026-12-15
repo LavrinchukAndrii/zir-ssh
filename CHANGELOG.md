@@ -6,6 +6,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-15
+
 ### Fixed
 
 - Windows desktop window: console windows of `ssh.exe` no longer flash over the app on every poll.
@@ -114,7 +116,8 @@ First public release.
 - `--report` / `--report --json` one-shot reports; `--demo` mode without any servers.
 - Builds for macOS on Apple Silicon (`.app` in a `.dmg`), Linux (x86_64, arm64) and Windows.
 
-[Unreleased]: https://github.com/LavrinchukAndrii/zir-ssh/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/LavrinchukAndrii/zir-ssh/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/LavrinchukAndrii/zir-ssh/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/LavrinchukAndrii/zir-ssh/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/LavrinchukAndrii/zir-ssh/compare/v0.2.1...v0.3.1
 [0.3.0]: https://github.com/LavrinchukAndrii/zir-ssh/compare/v0.2.1...v0.3.0
