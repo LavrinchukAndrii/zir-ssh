@@ -146,6 +146,8 @@ class Session {
 
   attach(container) {
     if (this.el.parentNode !== container) container.appendChild(this.el);
+    // The sessions of a scope share one container and lie on top of each other: only this one shows.
+    for (const el of container.querySelectorAll(":scope > .term-el")) el.style.display = el === this.el ? "" : "none";
     if (!this.opened) {
       this.opened = true;
       // The DOM renderer: the WebGL one measures cells at the wrong scale on some Retina screens

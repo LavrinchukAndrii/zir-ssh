@@ -6,6 +6,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Desktop window: terminal tabs no longer all show the newest tab's screen; each tab shows its own session
+  again when you switch back to it.
+
 ## [0.4.1] - 2026-12-15
 
 ### Fixed
